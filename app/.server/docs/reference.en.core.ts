@@ -270,7 +270,7 @@ SDK: \`eb.webExtract({ url, schema })\` · MCP: \`web_extract({ url, schema, pro
 ### Extract job status
 \`GET /web/extract/:jobId\`
 Returns: \`{ jobId, status: "running"|"done"|"error", records?, total? }\`
-Free while it runs. Requesting an already-charged job again does not charge again. Schema-based jobs take 30-120 s: poll every ~15 s.
+Free while it runs. Requesting an already-charged job again does not charge again. URL-based jobs take 30 s to 3 min and search sources (google_maps) ~5 min: poll every ~30 s; while running it returns \`elapsedSec\` and \`hint\`.
 MCP: \`web_extract_status({ jobId })\` → \`{ status, items, total }\`
 
 \`\`\`bash

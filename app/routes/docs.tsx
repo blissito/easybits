@@ -1194,7 +1194,7 @@ web_extract_status({ jobId })
               path="/web/extract/:jobId"
               description="Estado de un job de extract; cuando termina trae los registros"
               response={`{ "jobId": "…", "status": "running" | "done" | "error", "records"?: [...], "total"?: 20 }`}
-              note="Gratis mientras corre. Volver a pedir un job ya cobrado no cobra de nuevo. Los jobs con esquema tardan 30-120 s: haz poll cada ~15 s."
+              note="Gratis mientras corre. Volver a pedir un job ya cobrado no cobra de nuevo. Los jobs por URL tardan 30 s a 3 min y los de búsqueda (google_maps) ~5 min: haz poll cada ~30 s."
             />
             <div className="mb-8" />
 

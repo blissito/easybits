@@ -215,7 +215,7 @@ easybits web extract-status j_abc123                          # once done: one J
 easybits web crawl https://docs.example.com --max-pages 5 --main             # 1 query per page
 \`\`\`
 
-\`extract\` charges 1 query per record returned (not per attempt) and most sources take 30-120 s: without \`--wait\` it returns the \`jobId\` and you check it with \`extract-status\`. Sources: \`google_maps\`, \`mercadolibre\`, \`amazon_product\`, \`instagram_profiles\`, \`linkedin_company\`… (or \`--dataset <id>\` from the catalog).
+\`extract\` charges 1 query per record returned (not per attempt) and URL sources take 30 s to 3 min and google_maps ~5 min: without \`--wait\` it returns the \`jobId\` and you check it with \`extract-status\`. Sources: \`google_maps\`, \`mercadolibre\`, \`amazon_product\`, \`instagram_profiles\`, \`linkedin_company\`… (or \`--dataset <id>\` from the catalog).
 
 ### Webhooks and API keys
 

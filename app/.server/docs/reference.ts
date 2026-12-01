@@ -351,7 +351,7 @@ easybits web extract-status j_abc123                          # cuando termina: 
 easybits web crawl https://docs.ejemplo.com --max-pages 5 --main             # 1 consulta por página
 \`\`\`
 
-\`extract\` cobra 1 consulta por registro devuelto (no por intento) y casi todas las fuentes tardan 30-120 s: sin \`--wait\` devuelve el \`jobId\` y lo revisas con \`extract-status\`. Fuentes: \`google_maps\`, \`mercadolibre\`, \`amazon_product\`, \`instagram_profiles\`, \`linkedin_company\`… (o \`--dataset <id>\` del catálogo).
+\`extract\` cobra 1 consulta por registro devuelto (no por intento) y las fuentes por URL tardan 30 s a 3 min y google_maps ~5 min: sin \`--wait\` devuelve el \`jobId\` y lo revisas con \`extract-status\`. Fuentes: \`google_maps\`, \`mercadolibre\`, \`amazon_product\`, \`instagram_profiles\`, \`linkedin_company\`… (o \`--dataset <id>\` del catálogo).
 
 ### Webhooks y API keys
 
@@ -852,7 +852,7 @@ SDK: \`eb.webExtract({ url, schema })\` · MCP: \`web_extract({ url, schema, pro
 ### Estado de un extract
 \`GET /web/extract/:jobId\`
 Returns: \`{ jobId, status: "running"|"done"|"error", records?, total? }\`
-Gratis mientras corre. Volver a pedir un job ya cobrado no cobra de nuevo. Los jobs con esquema tardan 30-120 s: haz poll cada ~15 s.
+Gratis mientras corre. Volver a pedir un job ya cobrado no cobra de nuevo. Los jobs por URL tardan 30 s a 3 min y los de búsqueda (google_maps) ~5 min: haz poll cada ~30 s; mientras corre devuelve \`elapsedSec\` y \`hint\`.
 MCP: \`web_extract_status({ jobId })\` → \`{ status, items, total }\`
 
 \`\`\`bash

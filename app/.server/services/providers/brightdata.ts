@@ -752,9 +752,25 @@ ${page}`,
 export async function extractProgress(
   snapshotId: string,
 ): Promise<{ state: "running" | "ready" | "failed"; records?: number }> {
-  const prog = (await datasetsRequest(`/progress/${snapshotId}`)) as { status?: string; records?: number };
+  return parseExtractProgress(await datasetsRequest(`/progress/${snapshotId}`));
+}
+
+/** Traduce la respuesta de `/progress/<snapshot>` (`starting|running|ready|failed`) a nuestro estado. */
+export function parseExtractProgress(raw: unknown): { state: "running" | "ready" | "failed"; records?: number } {
+  const prog = (raw ?? {}) as { status?: string; records?: number };
   const state = prog.status === "failed" ? "failed" : prog.status === "ready" ? "ready" : "running";
   return { state, records: typeof prog.records === "number" ? prog.records : undefined };
+}
+
+/**
+ * Pista para quien hace poll mientras el job corre. Las fuentes de búsqueda (google_maps con
+ * discover) tardan ~5 min (medido 30-nov: 290-306 s con 1-3 inputs); el 30-nov un agente dejó de
+ * preguntar a los 1.5 min creyendo que se había atorado y el job salió listo a los 5.5 min.
+ */
+export function extractRunningHint(source: string, elapsedSec: number): string {
+  const slow = Boolean(EXTRACT_SOURCES[source]?.discover);
+  const expected = slow ? "3-8 min" : "30 s a 3 min";
+  return `Sigue corriendo (${elapsedSec} s). ${source} suele tardar ${expected}: pregunta cada ~30 s, o suscribe el webhook web.extract.completed. No está atorado hasta pasar 2 h.`;
 }
 
 export interface BrightdataExtractStatusInput {
@@ -769,6 +785,9 @@ export interface BrightdataExtractStatusOutput extends ServiceResult {
     records?: unknown[];
     total?: number;
     error?: string;
+    /** Sólo mientras corre: segundos desde que se lanzó y cuánto suele tardar la fuente. */
+    elapsedSec?: number;
+    hint?: string;
   };
 }
 
@@ -798,7 +817,11 @@ export const brightdataExtractStatusService: ServiceDef<BrightdataExtractStatusI
         return { cost: 0, data: { jobId: job.id, status: "error", source: job.source, error: "provider failed" } };
       }
       if (state !== "ready") {
-        return { cost: 0, data: { jobId: job.id, status: "running", source: job.source } };
+        const elapsedSec = Math.round((Date.now() - job.createdAt.getTime()) / 1000);
+        return {
+          cost: 0,
+          data: { jobId: job.id, status: "running", source: job.source, elapsedSec, hint: extractRunningHint(job.source, elapsedSec) },
+        };
       }
     }
     const records = (await datasetsRequest(`/snapshot/${job.providerRef}?format=json`)) as unknown[];
