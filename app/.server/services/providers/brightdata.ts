@@ -497,14 +497,17 @@ export const brightdataSearchService: ServiceDef<BrightdataSearchInput, Brightda
 // Medido el 4-dic: el registro de empresa (linkedin_company) trae `employees`, pero casi todos como
 // «LinkedIn Member» sin liga ni cargo. Google esconde las ligas de perfiles tras `goto` (sin la ruta /in/),
 // así que se busca en BING: `site:linkedin.com/in "<empresa>"` + cargos da la URL directa y un título
-// «Nombre - Cargo - Empresa | LinkedIn». Síncrono y 1 consulta.
+// «Nombre - Cargo - Empresa | LinkedIn». Bing ignora `site:` si la consulta lleva OR, paréntesis o
+// comillas (medido 4-dic: salían las páginas de kavak.com), así que va UNA búsqueda simple por cargo,
+// en paralelo: 1 consulta por cargo (3 por default).
 
-export const DEFAULT_CONTACT_ROLES = ["CEO", "Director", "Directora", "Fundador", "Founder", "Gerente", "Head"];
+export const DEFAULT_CONTACT_ROLES = ["director", "CEO", "fundador"];
+export const MAX_CONTACT_ROLES = 5;
 
 export interface LinkedinContactsInput {
   /** Nombre de la empresa o su URL de linkedin.com/company/… */
   company: string;
-  /** Cargos a buscar. Default: dirección (CEO, director, fundador, gerente, head). */
+  /** Cargos a buscar, uno por búsqueda (máx. 5). Default: director, CEO, fundador. */
   roles?: string[];
   /** Página de resultados (1-5) para traer más contactos. */
   page?: number;
@@ -519,7 +522,7 @@ export interface LinkedinContact {
 }
 
 export interface LinkedinContactsOutput extends ServiceResult {
-  data: { company: string; query: string; contacts: LinkedinContact[]; next?: { page: number } };
+  data: { company: string; queries: string[]; contacts: LinkedinContact[]; next?: { page: number } };
 }
 
 /** Nombre y cargo desde el título de Google: «Ana López - Directora Comercial - Kavak | LinkedIn». */
@@ -535,34 +538,40 @@ export const brightdataLinkedinContactsService: ServiceDef<LinkedinContactsInput
   product: "research",
   displayName: "LinkedIn contacts",
   description: "Contactos clave de una empresa en LinkedIn (nombre, cargo y perfil) por búsqueda en Bing.",
-  estimateCost() {
-    return 1;
+  estimateCost(input) {
+    return rolesOf(input?.roles).length;
   },
   async execute(input, ctx) {
     const raw = String(input.company ?? "").trim().slice(0, 120);
     const fromUrl = raw.match(/linkedin\.com\/company\/([^/?#]+)/i)?.[1];
-    const company = (fromUrl ? decodeURIComponent(fromUrl).replace(/-/g, " ") : raw).replace(/"/g, "").trim();
+    const company = (fromUrl ? decodeURIComponent(fromUrl).replace(/-/g, " ") : raw).replace(/["()]/g, "").trim();
     if (!company) throw new ServiceProviderError("research.brightdata.linkedinContacts", 400, "falta company (nombre o URL de linkedin.com/company/…)");
-    const roles = (input.roles?.length ? input.roles : DEFAULT_CONTACT_ROLES)
-      .map((r) => String(r).replace(/"/g, "").trim())
-      .filter(Boolean)
-      .slice(0, 8);
-    const query = `site:linkedin.com/in "${company}" (${roles.map((r) => `"${r}"`).join(" OR ")})`;
-    const s = await brightdataSearchService.execute({ query, engine: "bing", page: input.page, country: input.country }, ctx);
+    const queries = rolesOf(input.roles).map((r) => `site:linkedin.com/in ${company} ${r}`);
+    const runs = await Promise.allSettled(
+      queries.map((query) => brightdataSearchService.execute({ query, engine: "bing", page: input.page, country: input.country }, ctx)),
+    );
+    const ok = runs.filter((r): r is PromiseFulfilledResult<BrightdataSearchOutput> => r.status === "fulfilled").map((r) => r.value);
+    if (!ok.length) throw (runs[0] as PromiseRejectedResult).reason;
     const seen = new Set<string>();
     const contacts: LinkedinContact[] = [];
-    for (const r of s.data.results) {
+    for (const r of ok.flatMap((s) => s.data.results)) {
       const c = contactFromSerpTitle(r.title ?? "", r.url ?? "", r.snippet);
       if (!c) continue;
-      const k = c.linkedinUrl.replace(/^https?:\/\/[a-z]{2,3}\./i, "https://www.").replace(/\/$/, "");
+      const k = c.linkedinUrl.replace(/^https?:\/\/[a-z]{2,3}\./i, "https://www.").replace(/\/$/, "").toLowerCase();
       if (seen.has(k)) continue;
       seen.add(k);
       contacts.push(c);
     }
-    const next = s.data.next && s.data.next.page <= 5 ? s.data.next : undefined;
-    return { cost: 1, data: { company, query, contacts, ...(next ? { next } : {}) } };
+    const page = input.page ?? 1;
+    const more = ok.some((s) => s.data.next) && page < 5;
+    return { cost: ok.length, data: { company, queries, contacts, ...(more ? { next: { page: page + 1 } } : {}) } };
   },
 };
+
+function rolesOf(roles?: string[]): string[] {
+  const list = (roles?.length ? roles : DEFAULT_CONTACT_ROLES).map((r) => String(r).replace(/["()]|\bOR\b/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  return [...new Set(list)].slice(0, MAX_CONTACT_ROLES);
+}
 
 /* ────────────────────────────────────────────────────────────────────── */
 /* EXTRACT — Web Scraper API (datasets con esquema) + parsers propios     */

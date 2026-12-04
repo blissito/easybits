@@ -6926,10 +6926,10 @@ function registerVideoTools(server: McpServer) {
 
   server.tool(
     "web_linkedin_contacts",
-    "Contactos clave de una empresa en LinkedIn: nombre, cargo y URL de su perfil, al momento. Cuesta 1 consulta.\n\nHow to use:\n- Required: `company` (nombre, p. ej. 'Kavak', o su URL de linkedin.com/company/…).\n- Optional: `roles` (cargos a buscar; default dirección: CEO, director, fundador, gerente, head). Ej.: ['Director comercial', 'Marketing'].\n- Optional: `page` (1-5) para más contactos; la respuesta trae `next` si hay más.\n\nPara el detalle de un contacto (experiencia, empresa actual) pasa su `linkedinUrl` a `web_extract` con source linkedin_person. Para 30 empresas, una llamada por empresa.\n\nUse for: prospección B2B (a quién escribirle en cada empresa).",
+    "Contactos clave de una empresa en LinkedIn: nombre, cargo y URL de su perfil, al momento. Cuesta 1 consulta por cargo (3 por default).\n\nHow to use:\n- Required: `company` (nombre, p. ej. 'Kavak', o su URL de linkedin.com/company/…).\n- Optional: `roles` (hasta 5 cargos, una búsqueda por cargo; default: director, CEO, fundador). Ej.: ['director comercial', 'marketing'].\n- Optional: `page` (1-5) para más contactos; la respuesta trae `next` si hay más.\n\nPara el detalle de un contacto (experiencia, empresa actual) pasa su `linkedinUrl` a `web_extract` con source linkedin_person. Para 30 empresas, una llamada por empresa.\n\nUse for: prospección B2B (a quién escribirle en cada empresa).",
     {
       company: z.string().min(1).max(200).describe("Company name or its linkedin.com/company/… URL."),
-      roles: z.array(z.string().max(60)).max(8).optional().describe("Job titles to look for. Default: leadership."),
+      roles: z.array(z.string().max(60)).max(5).optional().describe("Job titles, one search each (max 5). Default: director, CEO, fundador."),
       page: z.number().int().min(1).max(5).optional().describe("Results page, from 1."),
       country: z.string().length(2).optional().describe("Search country, ISO 3166-1 (mx, us…)."),
     },

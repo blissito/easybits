@@ -1097,12 +1097,12 @@ const data = await res.json();` },
               description="Contactos clave de una empresa en LinkedIn: nombre, cargo y URL del perfil, al momento"
               body={[
                 { name: "company", type: "string", desc: "Nombre de la empresa o su URL de linkedin.com/company/… (requerido)" },
-                { name: "roles", type: "string[]", desc: "Cargos a buscar (default: CEO, director, fundador, gerente, head)" },
+                { name: "roles", type: "string[]", desc: "Hasta 5 cargos, una búsqueda por cargo (default: director, CEO, fundador)" },
                 { name: "page", type: "number", desc: "1-5, para más contactos" },
                 { name: "country", type: "string", desc: "País de búsqueda en 2 letras" },
               ]}
-              response={`{ "company", "query", "contacts": [ { "name", "title", "linkedinUrl", "snippet?" } ], "next?": { "page": 2 } }`}
-              note="1 consulta. Para el detalle de un contacto pasa su linkedinUrl a /web/extract con source linkedin_person."
+              response={`{ "company", "queries", "contacts": [ { "name", "title", "linkedinUrl", "snippet?" } ], "next?": { "page": 2 } }`}
+              note="1 consulta por cargo (3 por default). Para el detalle de un contacto pasa su linkedinUrl a /web/extract con source linkedin_person."
             />
             <TabbedCode
               tabs={[
@@ -1280,7 +1280,7 @@ const data = await res.json();` },
             <p className="text-sm text-gray-600 mb-3">Conecta <code className="bg-gray-100 px-1 rounded">https://www.easybits.cloud/api/mcp/web</code> con tu API key como Bearer.</p>
             <div className="space-y-2">
               <McpTool name="web_search" params="query, engine?, country?, language?, location?, page?, type?, time?, read?" description="Busca en Google, Bing, Yandex o DuckDuckGo con idioma y ciudad; con read también lee las primeras páginas. 1 consulta (+1 por página leída)." />
-              <McpTool name="web_linkedin_contacts" params="company, roles?, page?, country?" description="Contactos clave de una empresa en LinkedIn: nombre, cargo y perfil. 1 consulta." />
+              <McpTool name="web_linkedin_contacts" params="company, roles?, page?, country?" description="Contactos clave de una empresa en LinkedIn: nombre, cargo y perfil. 1 consulta por cargo." />
               <McpTool name="web_fetch" params="url, country?, asMarkdown?, onlyMainContent?" description="Lee una página aunque bloquee bots. 1 consulta." />
               <McpTool name="web_extract" params="source | datasetId, input, limit?" description="Extrae registros con esquema (Maps, Mercado Libre, Amazon, Instagram…). Async con jobId; 1 consulta por registro." />
               <McpTool name="web_extract_status" params="jobId" description="Estado/registros de un extract. Gratis mientras corre." />
