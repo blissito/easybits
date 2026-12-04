@@ -495,8 +495,9 @@ export const brightdataSearchService: ServiceDef<BrightdataSearchInput, Brightda
 
 // Paridad con el plugin de Bright Data («la página de LinkedIn y los contactos clave de 30 empresas»).
 // Medido el 4-dic: el registro de empresa (linkedin_company) trae `employees`, pero casi todos como
-// «LinkedIn Member» sin liga ni cargo. Lo útil es Google: `site:linkedin.com/in "<empresa>"` + cargos,
-// cuyo título ya dice «Nombre - Cargo - Empresa | LinkedIn». Síncrono y 1 consulta.
+// «LinkedIn Member» sin liga ni cargo. Google esconde las ligas de perfiles tras `goto` (sin la ruta /in/),
+// así que se busca en BING: `site:linkedin.com/in "<empresa>"` + cargos da la URL directa y un título
+// «Nombre - Cargo - Empresa | LinkedIn». Síncrono y 1 consulta.
 
 export const DEFAULT_CONTACT_ROLES = ["CEO", "Director", "Directora", "Fundador", "Founder", "Gerente", "Head"];
 
@@ -524,7 +525,7 @@ export interface LinkedinContactsOutput extends ServiceResult {
 /** Nombre y cargo desde el título de Google: «Ana López - Directora Comercial - Kavak | LinkedIn». */
 export function contactFromSerpTitle(title: string, url: string, snippet?: string): LinkedinContact | null {
   if (!/linkedin\.com\/in\//i.test(url)) return null;
-  const parts = title.replace(/\s*[|·]\s*LinkedIn.*$/i, "").split(/\s+[-–—]\s+/).map((s) => s.trim()).filter(Boolean);
+  const parts = title.replace(/&amp;/g, "&").replace(/\s*[|·@-]?\s*LinkedIn\s*$/i, "").replace(/\s*[|·]\s*LinkedIn.*$/i, "").split(/\s+[-–—]\s+/).map((s) => s.trim()).filter(Boolean);
   if (!parts[0]) return null;
   return { name: parts[0], title: parts.slice(1).join(" · "), linkedinUrl: url.split("?")[0], ...(snippet ? { snippet } : {}) };
 }
@@ -533,7 +534,7 @@ export const brightdataLinkedinContactsService: ServiceDef<LinkedinContactsInput
   id: "research.brightdata.linkedinContacts",
   product: "research",
   displayName: "LinkedIn contacts",
-  description: "Contactos clave de una empresa en LinkedIn (nombre, cargo y perfil) por búsqueda de Google.",
+  description: "Contactos clave de una empresa en LinkedIn (nombre, cargo y perfil) por búsqueda en Bing.",
   estimateCost() {
     return 1;
   },
@@ -547,7 +548,7 @@ export const brightdataLinkedinContactsService: ServiceDef<LinkedinContactsInput
       .filter(Boolean)
       .slice(0, 8);
     const query = `site:linkedin.com/in "${company}" (${roles.map((r) => `"${r}"`).join(" OR ")})`;
-    const s = await brightdataSearchService.execute({ query, engine: "google", page: input.page, country: input.country }, ctx);
+    const s = await brightdataSearchService.execute({ query, engine: "bing", page: input.page, country: input.country }, ctx);
     const seen = new Set<string>();
     const contacts: LinkedinContact[] = [];
     for (const r of s.data.results) {
