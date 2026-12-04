@@ -2,6 +2,7 @@
  * REST v2 del toolset `web` — misma forma que las tools MCP.
  *
  *   POST /api/v2/web/search   { query, engine?, country? }
+ *   POST /api/v2/web/linkedin-contacts { company, roles?, page?, country? } → { contacts: [{ name, title, linkedinUrl }] }
  *   POST /api/v2/web/fetch    { url, country?, asMarkdown? }
  *   POST /api/v2/web/extract  { source?, datasetId?, input, limit? } → { jobId, status }
  *                             { url, schema, prompt? } → 200 { data } (cualquier página, síncrono)
@@ -28,6 +29,7 @@ import type {
 
 const OPS: Record<string, string> = {
   search: "research.brightdata.search",
+  "linkedin-contacts": "research.brightdata.linkedinContacts",
   fetch: "research.brightdata.scrape",
   extract: "research.brightdata.extract",
   crawl: "research.brightdata.crawl",

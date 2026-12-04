@@ -490,6 +490,80 @@ export const brightdataSearchService: ServiceDef<BrightdataSearchInput, Brightda
 };
 
 /* ────────────────────────────────────────────────────────────────────── */
+/* LINKEDIN CONTACTS — contactos clave de una empresa (4-dic-2026)        */
+/* ────────────────────────────────────────────────────────────────────── */
+
+// Paridad con el plugin de Bright Data («la página de LinkedIn y los contactos clave de 30 empresas»).
+// Medido el 4-dic: el registro de empresa (linkedin_company) trae `employees`, pero casi todos como
+// «LinkedIn Member» sin liga ni cargo. Lo útil es Google: `site:linkedin.com/in "<empresa>"` + cargos,
+// cuyo título ya dice «Nombre - Cargo - Empresa | LinkedIn». Síncrono y 1 consulta.
+
+export const DEFAULT_CONTACT_ROLES = ["CEO", "Director", "Directora", "Fundador", "Founder", "Gerente", "Head"];
+
+export interface LinkedinContactsInput {
+  /** Nombre de la empresa o su URL de linkedin.com/company/… */
+  company: string;
+  /** Cargos a buscar. Default: dirección (CEO, director, fundador, gerente, head). */
+  roles?: string[];
+  /** Página de resultados (1-5) para traer más contactos. */
+  page?: number;
+  country?: string;
+}
+
+export interface LinkedinContact {
+  name: string;
+  title: string;
+  linkedinUrl: string;
+  snippet?: string;
+}
+
+export interface LinkedinContactsOutput extends ServiceResult {
+  data: { company: string; query: string; contacts: LinkedinContact[]; next?: { page: number } };
+}
+
+/** Nombre y cargo desde el título de Google: «Ana López - Directora Comercial - Kavak | LinkedIn». */
+export function contactFromSerpTitle(title: string, url: string, snippet?: string): LinkedinContact | null {
+  if (!/linkedin\.com\/in\//i.test(url)) return null;
+  const parts = title.replace(/\s*[|·]\s*LinkedIn.*$/i, "").split(/\s+[-–—]\s+/).map((s) => s.trim()).filter(Boolean);
+  if (!parts[0]) return null;
+  return { name: parts[0], title: parts.slice(1).join(" · "), linkedinUrl: url.split("?")[0], ...(snippet ? { snippet } : {}) };
+}
+
+export const brightdataLinkedinContactsService: ServiceDef<LinkedinContactsInput, LinkedinContactsOutput> = {
+  id: "research.brightdata.linkedinContacts",
+  product: "research",
+  displayName: "LinkedIn contacts",
+  description: "Contactos clave de una empresa en LinkedIn (nombre, cargo y perfil) por búsqueda de Google.",
+  estimateCost() {
+    return 1;
+  },
+  async execute(input, ctx) {
+    const raw = String(input.company ?? "").trim().slice(0, 120);
+    const fromUrl = raw.match(/linkedin\.com\/company\/([^/?#]+)/i)?.[1];
+    const company = (fromUrl ? decodeURIComponent(fromUrl).replace(/-/g, " ") : raw).replace(/"/g, "").trim();
+    if (!company) throw new ServiceProviderError("research.brightdata.linkedinContacts", 400, "falta company (nombre o URL de linkedin.com/company/…)");
+    const roles = (input.roles?.length ? input.roles : DEFAULT_CONTACT_ROLES)
+      .map((r) => String(r).replace(/"/g, "").trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    const query = `site:linkedin.com/in "${company}" (${roles.map((r) => `"${r}"`).join(" OR ")})`;
+    const s = await brightdataSearchService.execute({ query, engine: "google", page: input.page, country: input.country }, ctx);
+    const seen = new Set<string>();
+    const contacts: LinkedinContact[] = [];
+    for (const r of s.data.results) {
+      const c = contactFromSerpTitle(r.title ?? "", r.url ?? "", r.snippet);
+      if (!c) continue;
+      const k = c.linkedinUrl.replace(/^https?:\/\/[a-z]{2,3}\./i, "https://www.").replace(/\/$/, "");
+      if (seen.has(k)) continue;
+      seen.add(k);
+      contacts.push(c);
+    }
+    const next = s.data.next && s.data.next.page <= 5 ? s.data.next : undefined;
+    return { cost: 1, data: { company, query, contacts, ...(next ? { next } : {}) } };
+  },
+};
+
+/* ────────────────────────────────────────────────────────────────────── */
 /* EXTRACT — Web Scraper API (datasets con esquema) + parsers propios     */
 /* ────────────────────────────────────────────────────────────────────── */
 

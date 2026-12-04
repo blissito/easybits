@@ -31,6 +31,7 @@ import { elevenLabsTtsService } from "./providers/elevenlabs";
 import {
   brightdataScrapeService,
   brightdataSearchService,
+  brightdataLinkedinContactsService,
   brightdataExtractService,
   brightdataExtractStatusService,
   brightdataCrawlService,
@@ -47,6 +48,7 @@ export const SERVICES = {
   "voice.elevenlabs.tts": elevenLabsTtsService,
   "research.brightdata.scrape": brightdataScrapeService,
   "research.brightdata.search": brightdataSearchService,
+  "research.brightdata.linkedinContacts": brightdataLinkedinContactsService,
   "research.brightdata.extract": brightdataExtractService,
   "research.brightdata.extractStatus": brightdataExtractStatusService,
   "research.brightdata.crawl": brightdataCrawlService,

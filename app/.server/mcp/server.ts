@@ -6925,6 +6925,20 @@ function registerVideoTools(server: McpServer) {
   server.tool("research_search", `[deprecated → web_search] ${WEB_SEARCH_DESC}`, WEB_SEARCH_SHAPE, webSearchHandler);
 
   server.tool(
+    "web_linkedin_contacts",
+    "Contactos clave de una empresa en LinkedIn: nombre, cargo y URL de su perfil, al momento. Cuesta 1 consulta.\n\nHow to use:\n- Required: `company` (nombre, p. ej. 'Kavak', o su URL de linkedin.com/company/…).\n- Optional: `roles` (cargos a buscar; default dirección: CEO, director, fundador, gerente, head). Ej.: ['Director comercial', 'Marketing'].\n- Optional: `page` (1-5) para más contactos; la respuesta trae `next` si hay más.\n\nPara el detalle de un contacto (experiencia, empresa actual) pasa su `linkedinUrl` a `web_extract` con source linkedin_person. Para 30 empresas, una llamada por empresa.\n\nUse for: prospección B2B (a quién escribirle en cada empresa).",
+    {
+      company: z.string().min(1).max(200).describe("Company name or its linkedin.com/company/… URL."),
+      roles: z.array(z.string().max(60)).max(8).optional().describe("Job titles to look for. Default: leadership."),
+      page: z.number().int().min(1).max(5).optional().describe("Results page, from 1."),
+      country: z.string().length(2).optional().describe("Search country, ISO 3166-1 (mx, us…)."),
+    },
+    wrapHandler(async (params: import("../services/providers/brightdata").LinkedinContactsInput, extra) =>
+      runWeb<import("../services/providers/brightdata").LinkedinContactsOutput>("research.brightdata.linkedinContacts", params, extra, (r) => r.data),
+    ),
+  );
+
+  server.tool(
     "web_extract",
     "Extrae datos estructurados. DOS modos:\n\n1) CUALQUIER PÁGINA con tu esquema: pasa `url` + `schema` (JSON Schema) y opcional `prompt`; un modelo lee la página (aunque bloquee bots) y devuelve { data } ya validado contra el esquema, al momento. Lo que no esté en la página sale vacío/null, nunca inventado. Cobra 1 consulta por la página + 1 por cada ~4,000 tokens que lee el modelo (típico 3-6). Ej.: url de una página de precios + schema { plans: [{ name, priceMxn, features[] }] }.\n\n2) FUENTE CONOCIDA: registros con esquema estable de Google Maps (negocios con teléfono/WhatsApp/web/rating), Mercado Libre, Amazon, Instagram, TikTok, LinkedIn, Facebook, YouTube, Indeed, Trustpilot, inmuebles24… Cobra 1 consulta POR REGISTRO devuelto (no por intento).\n\nHow to use:\n- `source`: una de google_maps | google_maps_reviews | google_shopping | mercadolibre | amazon_product | amazon_reviews | instagram_profiles | instagram_posts | tiktok_profiles | tiktok_posts | facebook_page_posts | facebook_marketplace | youtube_channels | youtube_videos | linkedin_company | linkedin_person | linkedin_jobs | indeed_jobs | trustpilot | inmuebles24 | reddit_posts. O pasa `datasetId` de cualquier otra fuente del catálogo.\n- `input`: según la fuente. google_maps → [{ keyword: 'dentista Polanco CDMX', country: 'MX' }]. mercadolibre → { query: 'iphone 15', page?: 1 }. El resto → [{ url }].\n- `limit`: registros máximos por input (default 20, máx 200).\n\nASYNC: las fuentes por URL tardan 30 s a 3 min y las de búsqueda (google_maps) ~5 min (3-8) → devuelve { jobId, status:'running' }; haz poll con `web_extract_status` cada ~30 s sin rendirte antes de 10 min, o (en producción) suscribe un webhook al evento `web.extract.completed` y recoge los registros cuando llegue el aviso, sin poll. `mercadolibre` responde al instante con status:'done' y los `records` (hasta 48 por página).\n\nUse for: listas de prospectos (Maps), comparar precios (MELI/Amazon), monitorear reseñas o perfiles.",
     {

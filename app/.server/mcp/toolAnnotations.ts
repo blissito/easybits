@@ -47,6 +47,7 @@ const READ_ONLY = new Set([
   "describe_image",
   "web_fetch",
   "web_search",
+  "web_linkedin_contacts",
   "web_extract_status",
   "research_scrape",
   "research_search",
