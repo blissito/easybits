@@ -388,7 +388,6 @@ export const GHOSTYAPP_ALLOWLIST = new Set<string>([
   //
   // `web_crawl` NO entra: recorrer un sitio entero desde un teléfono es lento y caro.
   "web_search",
-  "web_linkedin_contacts",
   "web_fetch",
   "web_extract",
   "web_extract_status",
