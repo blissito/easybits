@@ -75,6 +75,17 @@ const photoOf = (u: { avatar?: string }) =>
 
 /** Pinta el avatar de alguien en un elemento: su foto, o sus iniciales sobre su color. */
 function paintAvatar(el: HTMLElement, u: { name: string; color: string; avatar?: string }) {
+  // Agentes: uno de los 25 robots del sprite 5×5 (`robot:<n>`).
+  const robot = /^robot:(\d{1,2})$/.exec(u.avatar || "");
+  if (robot) {
+    const i = Number(robot[1]) % 25;
+    el.style.backgroundColor = "#faf8f4";
+    el.style.backgroundImage = 'url("/assets/robots.webp")';
+    el.style.backgroundSize = "500% 500%";
+    el.style.backgroundPosition = `${(i % 5) * 25}% ${Math.floor(i / 5) * 25}%`;
+    el.textContent = "";
+    return;
+  }
   const photo = photoOf(u);
   el.style.backgroundColor = u.color;
   el.style.backgroundImage = photo ? `url("${photo}")` : "";
@@ -1173,7 +1184,7 @@ async function main() {
       async function paintAgents() {
         const r = await api().catch(() => null);
         if (!r?.ok) return;
-        const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number; url: string }[] };
+        const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number; url: string; robot: number }[] };
         const box = $("agents");
         box.hidden = !items.length;
         box.innerHTML = "";
@@ -1182,7 +1193,7 @@ async function main() {
           row.className = "inv";
           const av = document.createElement("span");
           av.className = "inv-av";
-          paintAvatar(av, { name: g.name, color: colorFor(g.name) });
+          paintAvatar(av, { name: g.name, color: colorFor(g.name), avatar: `robot:${g.robot}` });
           const b = document.createElement("span");
           b.className = "inv-b";
           const nm = document.createElement("b");

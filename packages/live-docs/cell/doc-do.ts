@@ -283,7 +283,9 @@ export class Docs extends DurableObject<Env> {
    * (awareness) con su nombre y su caret al final del último bloque que tocó. Se quita sola a los 8 s; si el DO
    * hiberna antes, el navegador la descarta por vieja (30 s, y-protocols).
    */
-  private showAgent(id: string, name: string, block: string | undefined) {
+  private async showAgent(id: string, name: string, block: string | undefined) {
+    const grants = ((await this.ctx.storage.get<AgentGrant[]>(`agents:${id}`)) || []).filter((g) => !g.revokedAt);
+    const robot = grants.filter((g) => g.name === name).pop()?.robot ?? robotFor(name);
     const room = this.rooms.get(id);
     const cid = this.lastEditClient;
     if (!room || !room.conns.size || !cid) return;
@@ -310,7 +312,7 @@ export class Docs extends DurableObject<Env> {
     const COLORS = ["#e11d48", "#7c3aed", "#0891b2", "#16a34a", "#ea580c", "#db2777", "#2563eb", "#ca8a04"];
     let h = 0;
     for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-    const state = { user: { name, color: COLORS[h % COLORS.length], sid: cid, role: "agent" }, cursor };
+    const state = { user: { name, color: COLORS[h % COLORS.length], sid: cid, role: "agent", avatar: `robot:${robot}` }, cursor };
     const prev = aw.meta.get(cid);
     aw.states.set(cid, state);
     aw.meta.set(cid, { clock: (prev?.clock ?? 0) + 1, lastUpdated: Date.now() });
@@ -386,7 +388,7 @@ export class Docs extends DurableObject<Env> {
       const total = delta.reduce((n, x) => n + x.insert.length, 0) - from;
       const size = Math.max(4, Math.ceil(total / 85));
       let pos = from;
-      this.showAgent(id, who.name, target);
+      await this.showAgent(id, who.name, target);
       for (const piece of deltaChunks(delta, from, size)) {
         const at = pos;
         edit((d) => blockText(d, target!)?.insert(at, piece.insert, (piece.attributes as Record<string, unknown>) ?? {}));
@@ -791,7 +793,7 @@ export class Docs extends DurableObject<Env> {
       if (req.method === "POST") {
         const b = (await req.json().catch(() => ({}))) as Partial<AgentGrant>;
         if (!b.jti || !b.name) return json({ error: "falta jti o name" }, 400);
-        list.push({ jti: b.jti, name: String(b.name).slice(0, 60), by: String(b.by || "").slice(0, 120), createdAt: Date.now() });
+        list.push({ jti: b.jti, name: String(b.name).slice(0, 60), by: String(b.by || "").slice(0, 120), createdAt: Date.now(), robot: Number.isInteger(b.robot) ? b.robot! % 25 : robotFor(String(b.name)) });
         await this.ctx.storage.put(k, list.slice(-50));
         return json({ ok: true });
       }
@@ -800,7 +802,7 @@ export class Docs extends DurableObject<Env> {
         await this.ctx.storage.put(k, list.filter((g) => g.jti !== jti));
         return json({ ok: true });
       }
-      return json({ items: list });
+      return json({ items: list.map((g) => ({ ...g, robot: g.robot ?? robotFor(g.name) })) });
     }
 
     if (url.pathname === "/ws") {
@@ -862,7 +864,7 @@ export class Docs extends DurableObject<Env> {
               if (typeof body.title === "string" && body.title.trim()) d.getMap("meta").set("title", body.title.trim().slice(0, 200));
               return ops.length ? applyOpsY(d, ops, "agent") : { applied: 0, failed: [], changed: [] };
             });
-      if (who.via === "agent" && r.changed.length) this.showAgent(id, who.name, r.changed[r.changed.length - 1]);
+      if (who.via === "agent" && r.changed.length) await this.showAgent(id, who.name, r.changed[r.changed.length - 1]);
       this.maybeUnload(id);
       return json({ rev: this.head(id)!.rev, ...r }, r.applied || !ops.length ? 200 : 422);
     }
@@ -980,6 +982,15 @@ interface AgentGrant {
   by: string;
   createdAt: number;
   revokedAt?: number;
+  /** Cuál de los 25 robots es su avatar (`/assets/robots.webp`). */
+  robot?: number;
+}
+
+/** Robot de un agente sin uno guardado (ligas de antes de los avatares): fijo por nombre. */
+function robotFor(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return h % 25;
 }
 
 /** Quién llama, según lo que verificó el worker (el navegador no puede poner estos encabezados). */

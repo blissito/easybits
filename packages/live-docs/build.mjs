@@ -47,7 +47,7 @@ await esbuild.build({
   target: "es2022",
   external: ["cloudflare:*", "node:*"],
   // Migraciones de Drizzle (cell/drizzle/*.sql) van dentro del bundle como texto.
-  loader: { ".sql": "text" },
+  loader: { ".sql": "text", ".webp": "binary" },
   logLevel: "warning",
 });
 
