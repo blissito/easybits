@@ -301,6 +301,9 @@ export interface GenerateDocumentOptions {
   /** Design direction — injects Google Fonts + hex colors into the prompt */
   direction?: DesignDirection;
   persistImage?: (tempUrl: string, query: string) => Promise<string>;
+  /** Genera una imagen cuando los bancos de fotos no encuentran nada (p. ej. MAI Image Flash
+   *  de la app que te consume). Devuelve una URL permanente o null. Gana sobre DALL-E. */
+  generateImage?: (query: string) => Promise<string | null>;
   onSection?: (section: Section3) => void;
   onImageUpdate?: (sectionId: string, html: string) => void;
   onRawChunk?: (buffer: string, completedCount: number) => void;
@@ -442,6 +445,9 @@ export interface GenerateDocumentParallelOptions {
   pexelsApiKey?: string;
   direction?: DesignDirection;
   persistImage?: (tempUrl: string, query: string) => Promise<string>;
+  /** Genera una imagen cuando los bancos de fotos no encuentran nada (p. ej. MAI Image Flash
+   *  de la app que te consume). Devuelve una URL permanente o null. Gana sobre DALL-E. */
+  generateImage?: (query: string) => Promise<string | null>;
   pageCount?: number;
   skipCover?: boolean;
   pageFormat?: PageFormat;
@@ -503,6 +509,7 @@ export async function generateDocumentParallel(options: GenerateDocumentParallel
     pexelsApiKey,
     direction,
     persistImage,
+    generateImage,
     pageCount,
     skipCover,
     pageFormat = "letter",
@@ -723,8 +730,10 @@ OUTPUT: A single JSON object on ONE line, no markdown fences:
     for (const section of sections) {
       await enrichSectionImages(section, {
         pexelsApiKey,
-        openaiApiKey,
+        // DALL-E sólo con llave explícita: nunca con OPENAI_API_KEY del entorno.
+        openaiApiKey: _openaiApiKey,
         persistImage,
+        generateImage,
         onImageUpdate,
       });
       await enrichSectionSvgCharts(section, {

@@ -161,6 +161,9 @@ export interface GenerateOptions {
   unsplashAccessKey?: string;
   pixabayApiKey?: string;
   persistImage?: (tempUrl: string, query: string) => Promise<string>;
+  /** Genera una imagen cuando los bancos de fotos no encuentran nada (p. ej. MAI Image Flash
+   *  de la app que te consume). Devuelve una URL permanente o null. Gana sobre DALL-E. */
+  generateImage?: (query: string) => Promise<string | null>;
   onSection?: (section: Section3) => void;
   onImageUpdate?: (sectionId: string, html: string) => void;
   /**

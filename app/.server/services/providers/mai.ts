@@ -101,6 +101,8 @@ export interface ImageIntent {
   mask?: boolean;
   quality?: "low" | "medium" | "high" | "auto";
   transparent?: boolean;
+  /** Modelo OpenAI pedido explícitamente por quien llama (gpt-image-2 / gpt-image-1). */
+  model?: string;
 }
 
 export type ImageRoute =
@@ -109,13 +111,15 @@ export type ImageRoute =
 
 /**
  * El agente declara la intención; el código elige el modelo.
- * OpenAI: final, máscara, más referencias de las que acepta MAI o calidad medium/high.
- * MAI: bocetos (Flash) y transparencia (2.7).
+ * Default (nadie eligió modelo): MAI Image 2.7 Flash — decisión de bliss, 13-dic-2026.
+ * OpenAI SÓLO si se pide: final, modelo explícito, máscara, más referencias de las que
+ * acepta MAI o calidad medium/high. Transparencia → MAI 2.7.
  */
 export function routeImageModel(i: ImageIntent): ImageRoute {
   if (i.mask) return { provider: "openai", reason: "mask" };
   if ((i.refs ?? 0) > MAI_MAX_REFS - 1) return { provider: "openai", reason: "refs>4" };
   if (i.stage === "final") return { provider: "openai", reason: "final" };
+  if (i.model) return { provider: "openai", reason: `model:${i.model}` };
   if (i.quality === "medium" || i.quality === "high") return { provider: "openai", reason: `quality:${i.quality}` };
   if (i.transparent) return { provider: "mai", tier: "full", reason: "transparent" };
   return { provider: "mai", tier: "flash", reason: "sketch" };

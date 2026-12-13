@@ -1,9 +1,8 @@
 import { streamText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { nanoid } from "nanoid";
-import { findImageSlots } from "./images/enrichImages";
+import { findImageSlots, generateFallbackImage } from "./images/enrichImages";
 import { searchImage } from "./images/pexels";
-import { generateImage } from "./images/dalleImages";
 import { generateSvg } from "./images/svgGenerator";
 import { enrichSectionIcons } from "./images/enrichIcons";
 import type { Section3 } from "./types";
@@ -161,6 +160,7 @@ export async function enrichSectionImages(
   pixabayApiKey?: string;
     openaiApiKey?: string;
     persistImage?: (tempUrl: string, query: string) => Promise<string>;
+    generateImage?: (query: string) => Promise<string | null>;
     onImageUpdate?: (sectionId: string, html: string) => void;
   }
 ): Promise<void> {
@@ -179,14 +179,7 @@ export async function enrichSectionImages(
         }).catch(() => null);
         url = img?.url || null;
       }
-      if (!url && opts.openaiApiKey) {
-        try {
-          const tempUrl = await generateImage(slot.query, opts.openaiApiKey);
-          url = opts.persistImage ? await opts.persistImage(tempUrl, slot.query) : tempUrl;
-        } catch (e) {
-          console.warn(`[dalle] failed for "${slot.query}":`, e);
-        }
-      }
+      if (!url) url = await generateFallbackImage(slot.query, opts);
       url ??= `https://placehold.co/800x500/1f2937/9ca3af?text=${encodeURIComponent(slot.query.slice(0, 30))}`;
       return { slot, url };
     })
@@ -274,6 +267,9 @@ export interface StreamGenerateOptions {
   pixabayApiKey?: string;
   /** Persist DALL-E images to permanent storage */
   persistImage?: (tempUrl: string, query: string) => Promise<string>;
+  /** Genera una imagen cuando los bancos de fotos no encuentran nada (p. ej. MAI Image Flash
+   *  de la app que te consume). Devuelve una URL permanente o null. Gana sobre DALL-E. */
+  generateImage?: (query: string) => Promise<string | null>;
   /** Called when a new section is parsed */
   onSection?: (section: Section3) => void;
   /** Called when a section's images are enriched */
@@ -356,6 +352,7 @@ export async function streamGenerate(options: StreamGenerateOptions): Promise<Se
     userContent,
     pexelsApiKey,
     persistImage,
+    generateImage: injectedGenerateImage,
     onSection,
     onImageUpdate,
     onRawChunk,
@@ -435,14 +432,13 @@ export async function streamGenerate(options: StreamGenerateOptions): Promise<Se
               const img = await searchImage(slot.query, pexelsApiKey).catch(() => null);
               url = img?.url || null;
             }
-            // 2. DALL-E fallback
-            if (!url && openaiApiKey) {
-              try {
-                const tempUrl = await generateImage(slot.query, openaiApiKey);
-                url = persistImage ? await persistImage(tempUrl, slot.query) : tempUrl;
-              } catch (e) {
-                console.warn(`[dalle] failed for "${slot.query}":`, e);
-              }
+            // 2. Generar: el generador inyectado gana; DALL-E sólo con llave explícita
+            if (!url) {
+              url = await generateFallbackImage(slot.query, {
+                generateImage: injectedGenerateImage,
+                openaiApiKey: _openaiApiKey,
+                persistImage,
+              });
             }
             url ??= `https://placehold.co/800x500/1f2937/9ca3af?text=${encodeURIComponent(slot.query.slice(0, 30))}`;
             return { slot, url };

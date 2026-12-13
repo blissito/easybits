@@ -1214,9 +1214,12 @@ async function _refineInternal(
   // Enrich images
   const imageSlots = findImageSlots(finalHtml);
   if (imageSlots.length > 0) {
+    // Sin generar con la llave OpenAI de la plataforma: el default de imagen es MAI Flash.
+    // DALL-E sólo corre con la llave propia del usuario (BYOK).
+    const userOpenaiKey = await resolveAiKey(ctx.user.id, "OPENAI");
     finalHtml = await enrichImages(finalHtml, {
       pexelsApiKey: process.env.PEXELS_API_KEY,
-      openaiApiKey: openaiKey || undefined,
+      openaiApiKey: userOpenaiKey || undefined,
     });
   }
 

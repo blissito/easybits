@@ -13,9 +13,33 @@ export interface EnrichImagesOptions {
    *  endpoint interno del sitio, que no tiene contrato ni términos de uso. */
   unsplashAccessKey?: string;
   pixabayApiKey?: string;
+  /** Llave OpenAI para DALL-E. Sólo se usa si se pasa explícitamente y no hay `generateImage`. */
   openaiApiKey?: string;
   /** Called with temp URL + query, returns permanent URL. Use to persist DALL-E images to S3/etc. */
   persistImage?: (tempUrl: string, query: string) => Promise<string>;
+  /** Genera una imagen cuando los bancos de fotos no encuentran nada (p. ej. MAI Image Flash
+   *  de la app que te consume). Devuelve una URL permanente o null. Gana sobre DALL-E. */
+  generateImage?: (query: string) => Promise<string | null>;
+}
+
+/**
+ * Paso «generar» de la cadena de imágenes: el generador inyectado gana; DALL-E sólo con
+ * llave explícita. Nunca lanza: un fallo deja que la cadena caiga al placeholder.
+ */
+export async function generateFallbackImage(
+  query: string,
+  opts: Pick<EnrichImagesOptions, "generateImage" | "openaiApiKey" | "persistImage">,
+): Promise<string | null> {
+  try {
+    if (opts.generateImage) return await opts.generateImage(query);
+    if (opts.openaiApiKey) {
+      const tempUrl = await generateImage(query, opts.openaiApiKey);
+      return opts.persistImage ? await opts.persistImage(tempUrl, query) : tempUrl;
+    }
+  } catch (e) {
+    console.warn(`[image-gen] failed for "${query}":`, e);
+  }
+  return null;
 }
 
 const FAKE_DOMAINS = [
@@ -153,17 +177,8 @@ export async function enrichImages(html: string, pexelsApiKeyOrOpts?: string | E
       }).catch(() => null);
       url = img?.url || null;
 
-      // 2. DALL-E fallback if Pexels found nothing
-      if (!url && opts.openaiApiKey) {
-        try {
-          const tempUrl = await generateImage(slot.query, opts.openaiApiKey);
-          url = opts.persistImage
-            ? await opts.persistImage(tempUrl, slot.query)
-            : tempUrl;
-        } catch (e) {
-          console.warn(`[dalle] failed for "${slot.query}":`, e);
-        }
-      }
+      // 2. Generar si los bancos no encontraron nada (generador inyectado → DALL-E)
+      if (!url) url = await generateFallbackImage(slot.query, opts);
 
       // 3. Placeholder fallback
       url ??= `https://placehold.co/800x500/1f2937/9ca3af?text=${encodeURIComponent(slot.query.slice(0, 30))}`;

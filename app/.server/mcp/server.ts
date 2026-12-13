@@ -1177,11 +1177,11 @@ How to embed safely (the only reliable rule):
 
   server.tool(
     "create_or_edit_image",
-    "Create OR edit images. `stage` decides the model: 'sketch' (default) uses MAI Image 2.7 Flash (fast, 25 créditos/imagen) for drafts and variants; 'final' (deliverables, critical text, brand identity) uses OpenAI gpt-image-2 (100+ créditos). quality medium/high or a mask also go to gpt-image-2. Text-to-image text-to-image GENERATION and faithful reference-based EDITING in one tool (gpt-image-1 also selectable). NO references → generates from the prompt. Pass `imageFileIds` (library files) and/or `imageUrls` (public https) → EDITS those reference image(s) preserving the composition (e.g. 'keep everything identical, change only the background/lighting'). The result is saved public and returned as `fileId` + `imageUrl` (reusable as referenceImage or embed). Default model gpt-image-2; pass `model:\"gpt-image-1\"` for the older model. The platform key is used — you NEVER pass a key. Cost: billed in créditos by quality (low/medium/high) per image, +1 for edits.",
+    "Create OR edit images. Default model: MAI Image 2.7 Flash (fast, 25 créditos/imagen) — used whenever you don't ask for something else. OpenAI gpt-image-2 (100+ créditos) is used ONLY when requested: `stage:'final'` (deliverables, critical text, brand identity), an explicit `model` ('gpt-image-2' | 'gpt-image-1'), `quality` medium/high, or more than 4 reference images. Text-to-image GENERATION and reference-based EDITING in one tool: NO references → generates from the prompt; `imageFileIds` (library files) and/or `imageUrls` (public https) → EDITS those reference image(s) preserving the composition (e.g. 'keep everything identical, change only the background/lighting'). MAI Flash also edits with references (up to 4 here). The result is saved public and returned as `fileId` + `imageUrl` (reusable as referenceImage or embed). The platform key is used — you NEVER pass a key. Cost: MAI Flash 25 créditos per image; OpenAI billed by quality (low/medium/high), +100 for edits.",
     {
       prompt: z.string().min(1).max(4000).describe("What to generate, or the edit instruction when references are passed."),
       stage: z.enum(["sketch", "final"]).default("sketch").describe("sketch = drafts/variants (cheap MAI Flash). final = the deliverable the user will use, critical text or brand/character identity (OpenAI gpt-image-2)."),
-      model: z.enum(["gpt-image-2", "gpt-image-1"]).default("gpt-image-2").describe("OpenAI model used when the stage routes to OpenAI. Default gpt-image-2."),
+      model: z.enum(["gpt-image-2", "gpt-image-1"]).optional().describe("Force an OpenAI model. Omit to use the default (MAI Image 2.7 Flash; stage:'final' uses gpt-image-2)."),
       imageFileIds: z.array(z.string()).max(4).optional().describe("Reference image(s) from the user's EasyBits library (fileId) to EDIT. Omit to generate from scratch."),
       imageUrls: z.array(z.string().url()).max(4).optional().describe("Reference image(s) by public https URL to EDIT. Alternative/complement to imageFileIds."),
       size: z.enum(["1024x1024", "1536x1024", "1024x1536", "auto"]).default("1024x1024").describe("Output image dimensions."),
@@ -1223,11 +1223,11 @@ How to embed safely (the only reliable rule):
         }
 
         const mai = await import("../services/providers/mai");
-        const route = mai.routeImageModel({ stage: params.stage, refs: images.length, quality: params.quality });
+        const route = mai.routeImageModel({ stage: params.stage, refs: images.length, quality: params.quality, model: params.model });
         const ratio = params.size === "1536x1024" ? "3:2" : params.size === "1024x1536" ? "2:3" : "1:1";
         const serviceId = route.provider === "openai" ? "image.openai.generate" : images.length ? "image.mai.edit" : "image.mai.generate";
         const input = route.provider === "openai"
-          ? { prompt: params.prompt, model: params.model, images, size: params.size, quality: params.quality, n: params.n, name: params.name }
+          ? { prompt: params.prompt, model: params.model ?? "gpt-image-2", images, size: params.size, quality: params.quality, n: params.n, name: params.name }
           : { prompt: params.prompt, tier: route.tier, imageSize: mai.toMaiImageSize(ratio), imageUrls: images.map(mai.toDataUri), n: images.length ? 1 : params.n, name: params.name };
         // Si OpenAI no tiene saldo o está caído, el final cae a MAI 2.7 (cobra créditos de MAI).
         const fallbackPlan = route.provider === "openai" && images.length <= mai.MAI_MAX_REFS
@@ -1257,7 +1257,7 @@ How to embed safely (the only reliable rule):
               route: run.fellBack ? "fallback:openai-unavailable→mai-2.7" : route.reason,
               ...(run.fellBack ? { fallback: { from: "openai", reason: run.fallbackReason } } : {}),
               credits,
-              hint: `Imagen lista (${d.mode}, ${d.modelId}, ${credits} créditos).${run.fellBack ? " OpenAI no disponible: se usó MAI Image 2.7 como respaldo." : ""} fileId: ${d.fileId}. URL pública reusable como referenceImage o embed.${params.stage === "sketch" ? " Para el entregable final repite con stage:\"final\"." : ""}`,
+              hint: `Imagen lista (${d.mode}, ${d.modelId}, ${credits} créditos).${run.fellBack ? " OpenAI no disponible: se usó MAI Image 2.7 como respaldo." : ""} fileId: ${d.fileId}. URL pública reusable como referenceImage o embed.${route.provider === "mai" ? " Para el entregable final repite con stage:\"final\"." : ""}`,
             }, null, 2),
           }],
         };

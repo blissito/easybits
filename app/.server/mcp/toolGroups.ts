@@ -91,7 +91,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   {
     key: "ghosty",
     label: "Ghosty",
-    description: "Curado y mínimo para agentes Ghosty (DeepSeek): set DB completo + documentos + archivos + imagen (gpt-image-2). Sin brand/forms/websites/media para no floodear la elección de tool.",
+    description: "Curado y mínimo para agentes Ghosty (DeepSeek): set DB completo + documentos + archivos + imagen (MAI Flash por default; gpt-image-2 si se pide). Sin brand/forms/websites/media para no floodear la elección de tool.",
     toolCount: 25,
   },
   {
@@ -337,7 +337,8 @@ export const CORE_ALLOWLIST = new Set<string>([
  * Ghosty toolset — superficie curada y mínima para agentes ghosty.studio
  * (DeepSeek vía CodeWhale): con 140 tools pierden confiabilidad eligiendo tool.
  * Set explícito (NO hereda de CORE) para mantenerlo lean: el set DB completo +
- * documentos + archivos + 1 tool de imagen (OpenAI gpt-image-2). Deliberadamente
+ * documentos + archivos + 1 tool de imagen (MAI Flash por default, OpenAI
+ * gpt-image-2 sólo si se pide). Deliberadamente
  * SIN brand kits, forms, share links, websites, research, secrets, ni media/
  * video/voz/tournament — se añaden uno a uno si un caso real lo justifica.
  */
@@ -356,7 +357,7 @@ export const GHOSTY_ALLOWLIST = new Set<string>([
   "export_document", "get_document_pdf",
   // Archivos
   "list_files", "get_file", "upload_file",
-  // Imagen — OpenAI gpt-image-2 (text-to-image + edición por referencia)
+  // Imagen — MAI Image 2.7 Flash por default; OpenAI gpt-image-2 sólo si se pide
   "create_or_edit_image",
   // Vision — describir/OCR de imágenes (screenshots, fotos) barato (1 cr)
   "describe_image",

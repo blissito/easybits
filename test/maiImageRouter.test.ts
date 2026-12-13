@@ -24,6 +24,8 @@ describe("routeImageModel", () => {
     [{ quality: "medium" as const }, "openai", undefined],
     [{ quality: "high" as const }, "openai", undefined],
     [{ quality: "low" as const }, "mai", "flash"],
+    [{ model: "gpt-image-1" }, "openai", undefined],
+    [{ refs: 2 }, "mai", "flash"],
   ])("%j → %s %s", (intent, provider, tier) => {
     const r = routeImageModel(intent);
     expect(r.provider).toBe(provider);

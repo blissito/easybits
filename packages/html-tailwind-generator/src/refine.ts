@@ -104,6 +104,9 @@ export interface RefineOptions {
   pixabayApiKey?: string;
   /** Called with temp DALL-E URL + query, returns permanent URL. Use to persist to S3/etc. */
   persistImage?: (tempUrl: string, query: string) => Promise<string>;
+  /** Genera una imagen cuando los bancos de fotos no encuentran nada (p. ej. MAI Image Flash
+   *  de la app que te consume). Devuelve una URL permanente o null. Gana sobre DALL-E. */
+  generateImage?: (query: string) => Promise<string | null>;
   /** Called with accumulated HTML as it streams */
   onChunk?: (html: string) => void;
   /** Called when refinement is complete with final enriched HTML */
@@ -156,6 +159,7 @@ export async function refineLanding(options: RefineOptions): Promise<string> {
     unsplashAccessKey,
     pixabayApiKey,
     persistImage,
+    generateImage,
     onChunk,
     onDone,
     onError,
@@ -235,7 +239,7 @@ export async function refineLanding(options: RefineOptions): Promise<string> {
     html = sanitizeSemanticColors(html, themeColors, inheritedBg);
 
     // Enrich images (DALL-E if openaiApiKey, otherwise Pexels)
-    html = await enrichImages(html, { pexelsApiKey, unsplashAccessKey, pixabayApiKey, openaiApiKey, persistImage });
+    html = await enrichImages(html, { pexelsApiKey, unsplashAccessKey, pixabayApiKey, openaiApiKey: _openaiApiKey, persistImage, generateImage });
 
     onDone?.(html);
     return html;
