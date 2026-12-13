@@ -191,7 +191,7 @@ export function landingHtml(who?: Visitor): string {
   .avs .maria, .chip i.maria, .cur.maria b:before { background:url("/assets/people.webp") 100% 0/200% 100% var(--maria); }
   .avs .bot, .chip i.bot, .cur.bot b:before { background:url("/assets/robots.webp") 75% 0/500% 500% #eef0ff; }
   /* Portada del documento: la ilustración vive DENTRO de la maqueta, así no suma alto a la página. */
-  .cover { display:block; width:100%; height:10.5em; object-fit:cover; object-position:50% 92%; border-radius:.7em; margin:0 0 1em; border:1px solid var(--line); }
+  .cover { display:block; width:100%; height:auto; aspect-ratio:2.1/1; object-fit:cover; object-position:50% 72%; border-radius:.7em; margin:0 0 1em; border:1px solid var(--line); }
   .page { padding:1.5em 1.7em 1.1em; }
   .kick { margin:0; font-size:.68em; font-weight:500; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); }
   .page h2 { margin:.25em 0 .7em; font-size:1.42em; font-weight:600; letter-spacing:-.025em; }
@@ -262,7 +262,7 @@ export function landingHtml(who?: Visitor): string {
     footer .mx { display:none; }
   }
   /* Poco alto: se quita lo secundario antes que encoger la letra. */
-  @media (max-height: 800px) { .cover { display:none; } }
+  @media (max-height: 860px) { .cover { display:none; } }
   @media (max-height: 620px) { .chips, .eyebrow { display:none; } h1 { margin-top:0; } }
   @media (max-height: 430px) { .kick, .hist, footer .mx { display:none; } .price { margin-top:1em; } }
 
