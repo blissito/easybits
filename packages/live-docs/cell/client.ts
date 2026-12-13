@@ -559,6 +559,7 @@ async function main() {
       if (!el) {
         el = document.createElement("div");
         el.className = "pointer";
+        el.style.setProperty("--c", u.color);
         const c = chip(u);
         c.onclick = () => showCard(clientId, st);
         el.append(c);
