@@ -536,9 +536,9 @@ export function planHtml(who: Visitor, plan: Plan, limit: boolean): string {
     ? `<span class="badge">Pro</span><h1>Tienes FancyFiles Pro</h1><p>Documentos sin límite. ${until ? `Tu plan se renueva el ${until}.` : ""}</p>
        <form method="post" action="/billing/portal"><button class="cta ghost">Administrar pago o cancelar</button></form>`
     : `${limit ? `<p class="warn">Ya usaste tus ${FREE_DOCS} documentos gratis. Pasa a Pro para crear más.</p>` : ""}
-       <span class="badge free">Gratis</span><h1>FancyFiles Pro</h1>
+       <span class="badge free">Tu plan hoy: Gratis</span><h1>Pásate a FancyFiles Pro</h1>
        <p class="big"><b>$${PRICE_MXN} MXN</b> al mes</p>
-       <ul><li>Documentos sin límite</li><li>Tus clientes e invitados entran gratis</li><li>Agentes conectados por MCP</li><li>Cancelas cuando quieras</li></ul>
+       <ul><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Tus clientes e invitados entran gratis</li><li>Agentes conectados por MCP</li><li>Cancelas cuando quieras</li></ul>
        <p class="muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${canceled ? " Tu plan Pro anterior está cancelado." : ""}</p>
        <form method="post" action="/billing/checkout"><button class="cta">Pasar a Pro</button></form>
        ${plan.customerId ? `<form method="post" action="/billing/portal"><button class="link">Ver mis pagos</button></form>` : ""}`;
