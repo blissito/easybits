@@ -252,6 +252,7 @@ async function main() {
   let highlight = localStorage.getItem("eb-doc-authors") === "on";
   let comparing = false;
   let only: string | null = null;
+  let lastCount = new Map<string, { n: number; verified: boolean }>();
   const setHighlight = (on: boolean) => {
     highlight = on;
     localStorage.setItem("eb-doc-authors", on ? "on" : "off");
@@ -275,13 +276,19 @@ async function main() {
   function paintLegend() {
     legend.hidden = !highlight;
     if (!highlight) return;
-    const count = new Map<string, { n: number; verified: boolean }>();
-    editor.view.dom.querySelectorAll<HTMLElement>(".by").forEach((el) => {
-      const k = el.dataset.by || "";
-      const c = count.get(k) ?? { n: 0, verified: el.dataset.verified === "1" };
-      c.n += el.textContent?.length ?? 0;
-      count.set(k, c);
-    });
+    // Con una persona destacada sólo se pinta su texto; la lista conserva a todos (los demás, atenuados),
+    // así se cambia de persona con un clic.
+    let count = new Map<string, { n: number; verified: boolean }>();
+    if (only && lastCount.size) count = lastCount;
+    else {
+      editor.view.dom.querySelectorAll<HTMLElement>(".by").forEach((el) => {
+        const k = el.dataset.by || "";
+        const c = count.get(k) ?? { n: 0, verified: el.dataset.verified === "1" };
+        c.n += el.textContent?.length ?? 0;
+        count.set(k, c);
+      });
+      lastCount = count;
+    }
     legend.innerHTML = "";
     const lbl = document.createElement("span");
     lbl.className = "legend-l";
