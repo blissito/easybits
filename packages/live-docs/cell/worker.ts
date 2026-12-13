@@ -23,6 +23,7 @@ import { Docs } from "./doc-do";
 import { docInstance, userInstance, type Namespace } from "./instances";
 import { pageHtml } from "./page";
 import { docsHtml, landingHtml } from "./landing";
+import { privacyHtml, termsHtml } from "./legal";
 import { cookie, finishGoogle, publicOrigin, SESSION_COOKIE, startGoogle, type GoogleEnv } from "./google";
 
 import { signBody, signTicket, verifySession, verifyTicket, type Session, type Ticket } from "../src/ticket";
@@ -199,6 +200,8 @@ export default {
       );
       return html(docsHtml(s, items));
     }
+    if (p === "/privacidad" || p === "/privacy") return html(privacyHtml());
+    if (p === "/terminos" || p === "/terms") return html(termsHtml());
     if (p === "/health") return new Response("ok\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     if (p === "/") {
       const s = await session(env, req);

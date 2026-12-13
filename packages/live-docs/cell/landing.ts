@@ -310,7 +310,7 @@ export function landingHtml(who?: Visitor): string {
 
 <footer>
   <span><span data-t="by">${t.by}</span> <a href="https://www.easybits.cloud">EasyBits</a> · <a class="eb" href="https://www.easybits.cloud/login" data-t="eb">${t.eb}</a></span>
-  <span class="mx" data-t="made">${t.made}</span>
+  <a class="mx" href="/privacidad">Privacidad</a><span class="dot">·</span><a class="mx" href="/terminos">Términos</a><span class="dot">·</span><span class="mx" data-t="made">${t.made}</span>
 </footer>
 
 <script>
