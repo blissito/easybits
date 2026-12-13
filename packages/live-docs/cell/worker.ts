@@ -400,7 +400,7 @@ const app = {
       return (await createDoc(env, t, req, body)).r;
     }
 
-    m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/upload|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?|\/agents(?:\/([\w-]+))?)?$/);
+    m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/upload|\/check|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?|\/agents(?:\/([\w-]+))?)?$/);
     if (!m) return json({ error: "no encontrado" }, 404);
     const [, id, sub, alarmId, agentId] = m;
     const verified = await verifyTicket(env.SECRET, tokenOf(req, url), id);
