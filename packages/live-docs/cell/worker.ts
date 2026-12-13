@@ -501,7 +501,18 @@ const app = {
     if (sub?.startsWith("/agents")) {
       if (t.role === "view" || (t.via !== "personal" && t.role !== "admin")) return json({ error: "Sólo quien fue invitado puede conectar agentes" }, 403);
       const admin: Ticket = { doc: id, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: t.name || t.sub };
-      if (req.method === "DELETE" && agentId) return toDo(env, `/agents?id=${id}&jti=${agentId}`, admin, req, { method: "DELETE" });
+      // Todos los invitados ven qué agentes hay; copiar su liga o desconectarlo, sólo quien lo conectó o el dueño.
+      const owner = (await docInstance(env, id).fetch(new Request(`${DO_ORIGIN}/owner?id=${id}`)).then((r) => r.json()).catch(() => ({}))) as { u?: string | null };
+      const isOwner = t.role === "admin" || (!!owner.u && !!t.sub && owner.u === (await userKey(t.sub)));
+      // Ligas de antes de guardar `byId`: se reconoce a quien la creó por su nombre.
+      const mine = (g: { byId?: string; by?: string }) => isOwner || (g.byId ? g.byId === t.sub : !!g.by && g.by === (t.name || t.sub));
+      const grants = async () =>
+        ((await (await toDo(env, `/agents?id=${id}`, admin, req)).json()) as { items: { jti: string; name: string; by: string; byId?: string; createdAt: number; robot?: number }[] }).items;
+      if (req.method === "DELETE" && agentId) {
+        const g = (await grants()).find((x) => x.jti === agentId);
+        if (g && !mine(g)) return json({ error: "Sólo quien conectó a este agente (o el dueño) puede desconectarlo" }, 403);
+        return toDo(env, `/agents?id=${id}&jti=${agentId}`, admin, req, { method: "DELETE" });
+      }
       if (req.method === "POST") {
         const body = (await req.json().catch(() => ({}))) as { name?: string };
         const name = String(body.name || "").trim().slice(0, 60) || "Agente";
@@ -509,22 +520,22 @@ const app = {
         // El 7 (corazón) no se reparte: a bliss no le gustó.
         const r24 = Math.floor(Math.random() * 24);
         const robot = r24 >= 7 ? r24 + 1 : r24;
-        const r = await toDo(env, `/agents?id=${id}`, admin, req, { method: "POST", body: JSON.stringify({ jti, name, by: t.name || t.sub, robot }) });
+        const r = await toDo(env, `/agents?id=${id}`, admin, req, { method: "POST", body: JSON.stringify({ jti, name, by: t.name || t.sub, byId: t.sub, robot }) });
         if (!r.ok) return r;
         const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
         const token = await signTicket(env.SECRET, { doc: id, role: "edit", exp, sub: name, name, via: "agent", jti });
         return json({ jti, name, url: `${publicOrigin(url)}/mcp/${token}`, expiresAt: new Date(exp * 1000).toISOString() });
       }
       // La lista trae la liga de cada agente (se vuelve a firmar con su mismo jti) para poder copiarla otra vez.
-      const r = await toDo(env, `/agents?id=${id}`, admin, req);
-      if (!r.ok) return r;
-      const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number }[] };
+      const items = await grants();
       return json({
         items: await Promise.all(
-          items.map(async (g) => {
+          items.map(async ({ byId, ...g }) => {
+            // La liga es una credencial: sólo se le da a quien conectó al agente (o al dueño).
+            if (!mine({ byId, by: g.by })) return { ...g, mine: false };
             const exp = Math.floor(g.createdAt / 1000) + 365 * 86400;
             const token = await signTicket(env.SECRET, { doc: id, role: "edit", exp, sub: g.name, name: g.name, via: "agent", jti: g.jti });
-            return { ...g, url: `${publicOrigin(url)}/mcp/${token}` };
+            return { ...g, mine: true, url: `${publicOrigin(url)}/mcp/${token}` };
           }),
         ),
       });

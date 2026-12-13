@@ -1285,7 +1285,7 @@ async function main() {
       async function paintAgents() {
         const r = await api().catch(() => null);
         if (!r?.ok) return;
-        const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number; url: string; robot: number }[] };
+        const { items } = (await r.json()) as { items: { jti: string; name: string; by?: string; createdAt: number; url?: string; robot: number; mine?: boolean }[] };
         const box = $("agents");
         box.hidden = !items.length;
         box.innerHTML = "";
@@ -1300,7 +1300,7 @@ async function main() {
           const nm = document.createElement("b");
           nm.textContent = g.name;
           const sm = document.createElement("small");
-          sm.textContent = `Agente conectado · ${ago(g.createdAt)}`;
+          sm.textContent = `Agente${g.by ? ` de ${g.by}` : ""} · ${ago(g.createdAt)}`;
           b.append(nm, sm);
           const rev = document.createElement("button");
           rev.type = "button";
@@ -1320,13 +1320,15 @@ async function main() {
           cp.title = `Copiar la liga de ${g.name}`;
           cp.innerHTML = COPY_ICON;
           cp.onclick = async () => {
-            await navigator.clipboard.writeText(g.url).catch(() => {});
+            await navigator.clipboard.writeText(g.url!).catch(() => {});
             cp.innerHTML = CHECK;
             cp.classList.add("done");
             toast(`Liga de ${g.name} copiada`);
             setTimeout(() => ((cp.innerHTML = COPY_ICON), cp.classList.remove("done")), 1600);
           };
-          row.append(av, b, cp, rev);
+          // Sólo quien lo conectó (o el dueño) copia su liga o lo desconecta.
+          if (g.mine && g.url) row.append(av, b, cp, rev);
+          else row.append(av, b);
           box.append(row);
         }
       }

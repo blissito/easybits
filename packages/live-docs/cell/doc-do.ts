@@ -853,7 +853,7 @@ export class Docs extends DurableObject<Env> {
       if (req.method === "POST") {
         const b = (await req.json().catch(() => ({}))) as Partial<AgentGrant>;
         if (!b.jti || !b.name) return json({ error: "falta jti o name" }, 400);
-        list.push({ jti: b.jti, name: String(b.name).slice(0, 60), by: String(b.by || "").slice(0, 120), createdAt: Date.now(), robot: Number.isInteger(b.robot) ? b.robot! % 25 : robotFor(String(b.name)) });
+        list.push({ jti: b.jti, name: String(b.name).slice(0, 60), by: String(b.by || "").slice(0, 120), byId: b.byId ? String(b.byId).slice(0, 200) : undefined, createdAt: Date.now(), robot: Number.isInteger(b.robot) ? b.robot! % 25 : robotFor(String(b.name)) });
         await this.ctx.storage.put(k, list.slice(-50));
         return json({ ok: true });
       }
@@ -1040,6 +1040,8 @@ interface AgentGrant {
   jti: string;
   name: string;
   by: string;
+  /** Quién lo conectó (su correo, del ticket verificado): sólo él o el dueño copian su liga o lo desconectan. */
+  byId?: string;
   createdAt: number;
   revokedAt?: number;
   /** Cuál de los 25 robots es su avatar (`/assets/robots.webp`). */
