@@ -1,180 +1,391 @@
-// Portada de FancyFiles (fancyfiles.app/). Misma piel que el editor: Inter, azul de acción, tarjetas
-// suaves. La maqueta del héroe es HTML + CSS (dos personas escribiendo a la vez y su autoría).
+// Portada de FancyFiles (fancyfiles.app/). Una sola pantalla: nada se desplaza, todo escala con la
+// unidad --u (el menor entre ancho y alto del viewport). La maqueta es HTML + CSS + un guion corto de
+// JS: tres autores (uno es un agente) llenan un contrato a la vez y cada letra queda de su color.
+// Dos idiomas (ES | EN) en el cliente, sin recargar: el HTML sale en español y el guion lo cambia.
 
-const ICON: Record<string, string> = {
-  live: '<path d="M4 12h3l2-6 4 12 2-6h5"/>',
-  who: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5"/><path d="M15.5 11.5l2 2 3.5-4"/>',
-  hist: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>',
-  exp: '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/>',
-  mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/>',
-  bot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9.5 13h.01M14.5 13h.01"/><path d="M9.5 16h5"/>',
-};
-const icon = (k: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+type Who = "juan" | "maria" | "bot";
 
-const FEATURES: Array<[string, string, string]> = [
-  ["live", "Escriban al mismo tiempo", "Cada quien ve el cursor y el nombre de los demás mientras escriben. Sin guardar ni recargar."],
-  ["who", "Quién escribió qué, verificado", "Cada letra queda a nombre de quien la escribió. Quien entra con su invitación por correo lleva palomita."],
-  ["hist", "Historial con evidencia", "Compara cualquier versión y descarga la bitácora encadenada por hash: sirve si alguien pregunta quién cambió una cifra."],
-  ["mail", "Invita por correo", "Cada persona recibe su propia liga. Tú decides si la liga general deja ver, editar o nada."],
-  ["exp", "PDF, Word, Excel y CSV", "Descarga el documento como contrato listo para firmar o sus tablas como hoja de cálculo."],
-  ["bot", "Tu agente también escribe", "Crea, llena y comparte documentos desde tu agente con el MCP, la API o la CLI de EasyBits."],
+// Quién llena cada fila del contrato (el texto de cada fila vive en el diccionario, por idioma).
+const ROW_WHO: Who[] = ["juan", "juan", "maria", "bot"];
+
+// Guion de la animación: autor, cuándo empieza (ms) y cuánto tarda por letra (el agente es más rápido).
+const CAST: Array<{ who: Who; at: number; speed: number }> = [
+  { who: "juan", at: 500, speed: 88 },
+  { who: "maria", at: 1100, speed: 122 },
+  { who: "bot", at: 2500, speed: 34 },
 ];
 
+// Todo el texto de la página en los dos idiomas. El precio cambia de moneda: MXN en español, USD en inglés.
+const T = {
+  es: {
+    title: "FancyFiles · Escriban juntos y sepan quién escribió qué",
+    desc: "Documentos, contratos, formularios y tablas que llenan tus clientes, tu equipo y tu agente a la vez: cada letra queda a nombre de quien la escribió.",
+    signin: "Entrar con EasyBits",
+    eyebrow: "Documentos en vivo",
+    h1a: "Escriban juntos.",
+    h1b: "Sepan quién escribió qué.",
+    lead: "Documentos, contratos, formularios y tablas que llenan tus clientes, tu equipo y tu agente a la vez. Cada letra queda firmada con el nombre de quien la escribió.",
+    cta: "Crear mi primer documento",
+    p1a: "$99 MXN",
+    p1b: "por persona al mes",
+    p2: "tus clientes entran gratis",
+    p3: "prueba gratis con 3 documentos",
+    doc: "Contrato de servicios",
+    writing: "3 escribiendo",
+    kick: "Contrato de prestación de servicios",
+    h2: "Datos del cliente",
+    agent: "Agente del despacho",
+    hist: "Historial",
+    aria: "Ejemplo: Juan, María y un agente llenan un contrato al mismo tiempo; cada letra queda del color de quien la escribió.",
+    by: "Un producto de",
+    made: "Hecho en México",
+    labels: ["Nombre completo", "RFC", "Honorarios", "Fecha de entrega"],
+    values: ["Juan Pérez Gómez", "PEGJ850101AB1", "$25,000 MXN más IVA", "15 de enero de 2027"],
+    names: { juan: "Juan", maria: "María", bot: "Agente" },
+  },
+  en: {
+    title: "FancyFiles · Write together and know who wrote what",
+    desc: "Documents, contracts, forms and tables your clients, your team and your agent fill in together: every letter stays signed with the name of whoever wrote it.",
+    signin: "Sign in with EasyBits",
+    eyebrow: "Live documents",
+    h1a: "Write together.",
+    h1b: "Know who wrote what.",
+    lead: "Documents, contracts, forms and tables your clients, your team and your agent fill in together. Every letter stays signed with the name of whoever wrote it.",
+    cta: "Create my first document",
+    p1a: "$6 USD",
+    p1b: "per person a month",
+    p2: "your clients join free",
+    p3: "try it free with 3 documents",
+    doc: "Services agreement",
+    writing: "3 writing",
+    kick: "Professional services agreement",
+    h2: "Client details",
+    agent: "The firm's agent",
+    hist: "History",
+    aria: "Example: Juan, María and an agent fill in a contract at the same time; every letter takes the color of whoever wrote it.",
+    by: "A product by",
+    made: "Made in Mexico",
+    labels: ["Full name", "Tax ID", "Fee", "Delivery date"],
+    values: ["Juan Pérez Gómez", "PEGJ850101AB1", "$25,000 MXN plus VAT", "January 15, 2027"],
+    names: { juan: "Juan", maria: "María", bot: "Agent" },
+  },
+};
+
+// Marca generada con MAI Flash (hoja con cursor de texto y punto de firma) sobre el bermellón de la casa.
+const LOGO = "https://easybits-public.t3.storage.dev/699f35cbc8ad86037eda62b1/fancyfiles-logo-c.png";
+
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>';
+
 export function landingHtml(): string {
+  const t = T.es;
+  // Estado final ya pintado en el HTML: así se ve completo sin JS.
+  const rows = ROW_WHO.map(
+    (who, i) =>
+      `<div class="row"><span class="lab">${t.labels[i]}</span><span class="val"><span class="ch ${who}">${t.values[i]}</span></span></div>`,
+  ).join("");
+  const ticks = ROW_WHO.map((who, i) => `<i class="${who}"></i>`.repeat(t.values[i].length)).join("");
+
   return `<!doctype html>
-<html lang="es">
+<html lang="es-MX">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FancyFiles · Documentos que se escriben juntos</title>
-<meta name="description" content="Documentos en vivo donde cada letra queda a nombre de quien la escribió. Contratos, formularios y propuestas que llenan tus clientes, tu equipo y tu agente.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${t.title}</title>
+<meta name="description" content="${t.desc}">
+<meta name="theme-color" content="#faf8f4">
+<link rel="icon" type="image/png" href="${LOGO}">
+<link rel="apple-touch-icon" href="${LOGO}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  :root { --ink:#1f2328; --muted:#6b7280; --line:#e6e8eb; --bg:#f6f8fb; --accent:#1d6fe0; --juan:#2563eb; --maria:#db2777; --bot:#7c3aed; }
+  :root {
+    /* Paleta FancyFiles: bermellón de sello sobre papel cálido y tinta. El agente escribe en el color de la marca. */
+    --bg:#faf8f4; --card:#fff; --ink:#16130f; --soft:#4a443c; --muted:#857d72; --line:#eae6df;
+    --accent:#f9502f; --juan:#2563eb; --maria:#0d9488; --bot:#f9502f; --ok:#16a34a;
+    /* Unidad de escala: el menor entre ancho y alto, para que todo quepa en una pantalla. */
+    --u:min(1vw, 1.62vh);
+  }
+  @supports (height:1dvh) { :root { --u:min(1vw, 1.62dvh); } }
   * { box-sizing:border-box; }
-  body { margin:0; font:16px/1.55 Inter, system-ui, sans-serif; color:var(--ink); background:var(--bg); -webkit-font-smoothing:antialiased; }
-  a { color:inherit; }
-  .wrap { max-width:1120px; margin:0 auto; padding:0 28px; }
-  nav { display:flex; align-items:center; justify-content:space-between; padding:22px 0; }
-  .logo { display:flex; align-items:center; gap:10px; font-weight:800; font-size:19px; letter-spacing:-.02em; text-decoration:none; }
-  .logo b { width:30px; height:30px; border-radius:9px; background:var(--accent); display:grid; place-items:center; box-shadow:0 2px 8px rgba(29,111,224,.35); }
-  .logo b svg { width:17px; height:17px; fill:none; stroke:#fff; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
-  .btn { display:inline-flex; align-items:center; gap:8px; border-radius:10px; padding:11px 18px; font:600 15px Inter, sans-serif; text-decoration:none; border:1px solid var(--line); background:#fff; color:var(--ink); transition:transform .15s, box-shadow .15s; }
-  .btn:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(17,24,39,.08); }
-  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 2px 10px rgba(29,111,224,.3); }
-  .btn.sm { padding:8px 14px; font-size:14px; }
+  html, body { height:100%; margin:0; }
+  body {
+    height:100vh; height:100dvh; overflow:hidden; display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+    padding:0 clamp(20px, 4.2vw, 64px); background:var(--bg); color:var(--ink);
+    font-family:Geist, Inter, system-ui, sans-serif; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  a { color:inherit; text-decoration:none; }
+  nav, main, footer { width:100%; max-width:1320px; margin-inline:auto; }
 
-  .hero { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:56px; align-items:center; padding:48px 0 80px; }
-  .tag { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#15803d; background:#eaf7ee; border-radius:999px; padding:5px 12px; }
-  .tag i { width:7px; height:7px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 0 rgba(34,197,94,.5); animation:pulse 2s infinite; }
-  @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow:0 0 0 0 rgba(34,197,94,0); } }
-  h1 { font-size:54px; line-height:1.05; letter-spacing:-.035em; margin:18px 0 18px; font-weight:800; }
-  h1 em { font-style:normal; color:var(--accent); }
-  .lead { font-size:19px; color:#4b5563; margin:0 0 30px; max-width:30em; }
-  .ctas { display:flex; gap:12px; flex-wrap:wrap; }
-  .fine { font-size:13.5px; color:var(--muted); margin-top:16px; }
+  nav { height:clamp(52px, calc(var(--u) * 5.4), 84px); display:flex; align-items:center; justify-content:space-between; }
+  .logo { display:flex; align-items:center; gap:.55em; font-weight:600; font-size:clamp(16px, calc(var(--u) * 1.3), 21px); letter-spacing:-.02em; }
+  .logo img { width:1.7em; height:1.7em; border-radius:.48em; background:var(--accent); display:block; }
+  .ghost { font-size:clamp(13px, calc(var(--u) * 1), 15.5px); font-weight:500; color:var(--soft); border:1px solid var(--line); background:var(--card); border-radius:999px; padding:.6em 1.15em; transition:border-color .2s, color .2s; }
+  .navr { display:flex; align-items:center; gap:.7em; font-size:clamp(13px, calc(var(--u) * 1), 15.5px); }
+  .navr .ghost { font-size:1em; white-space:nowrap; }
+  .lang { display:flex; padding:.2em; border:1px solid var(--line); background:var(--card); border-radius:999px; font-size:.84em; }
+  .lang button { border:0; background:none; font:inherit; font-weight:500; letter-spacing:.02em; color:var(--muted); padding:.42em .72em; border-radius:999px; cursor:pointer; transition:background .2s, color .2s; }
+  .lang button[aria-pressed="true"] { background:var(--ink); color:#fff; }
+  .lang button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .ghost:hover { border-color:#d3cdc2; color:var(--ink); }
 
-  /* Maqueta del editor */
-  .mock { background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 24px 60px -20px rgba(17,24,39,.22), 0 2px 6px rgba(17,24,39,.05); overflow:hidden; }
-  .mbar { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); font-size:13px; }
-  .mbar .t { font-weight:600; } .mbar .live { color:#15803d; font-weight:600; font-size:12px; display:flex; align-items:center; gap:5px; }
-  .mbar .live:before { content:""; width:6px; height:6px; border-radius:50%; background:#22c55e; }
-  .avs { margin-left:auto; display:flex; } .avs span { width:26px; height:26px; border-radius:50%; color:#fff; font:700 10.5px Inter; display:grid; place-items:center; border:2px solid #fff; margin-left:-6px; }
-  .mbody { padding:22px 26px 26px; font-size:14.5px; }
-  .mbody h3 { margin:0 0 10px; font-size:19px; letter-spacing:-.01em; }
-  .mbody p { margin:0 0 14px; color:#374151; }
-  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; font-size:12px; }
-  .chip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:999px; padding:2px 9px 2px 6px; }
-  .chip i { width:8px; height:8px; border-radius:50%; } .chip .ok { width:12px; height:12px; border-radius:50%; background:#16a34a; display:grid; place-items:center; }
-  .chip .ok svg { width:8px; height:8px; fill:none; stroke:#fff; stroke-width:3.5; }
-  table { width:100%; border-collapse:collapse; font-size:13.5px; }
-  td { border:1px solid var(--line); padding:8px 10px; height:38px; } td:first-child { color:var(--muted); width:38%; background:#fafbfc; }
-  .typed { position:relative; display:inline-block; white-space:nowrap; overflow:visible; }
-  .typed .txt { display:inline-block; overflow:hidden; vertical-align:bottom; width:0; border-bottom:2px solid; }
-  .typed .caret { position:absolute; top:-2px; bottom:-2px; width:2px; right:-2px; }
-  .typed .name { position:absolute; bottom:100%; left:100%; transform:translate(-2px,-3px); font:600 10.5px Inter; color:#fff; padding:2px 6px; border-radius:5px 5px 5px 0; white-space:nowrap; }
-  .t1 .txt { color:#1e3a8a; background:rgba(37,99,235,.08); border-color:var(--juan); animation:type1 9s steps(16) infinite; }
-  .t1 .caret, .t1 .name { background:var(--juan); }
-  .t2 .txt { color:#831843; background:rgba(219,39,119,.08); border-color:var(--maria); animation:type2 9s steps(13) infinite; }
-  .t2 .caret, .t2 .name { background:var(--maria); }
-  .t3 .txt { color:#4c1d95; background:rgba(124,58,237,.08); border-color:var(--bot); animation:type3 9s steps(20) infinite; }
-  .t3 .caret, .t3 .name { background:var(--bot); }
-  @keyframes type1 { 0%,6% { width:0 } 28%,92% { width:9.6em } 100% { width:9.6em } }
-  @keyframes type2 { 0%,22% { width:0 } 42%,92% { width:7.2em } 100% { width:7.2em } }
-  @keyframes type3 { 0%,40% { width:0 } 64%,92% { width:11.6em } 100% { width:11.6em } }
-  @media (prefers-reduced-motion: reduce) { .t1 .txt { animation:none; width:9.6em } .t2 .txt { animation:none; width:7.2em } .t3 .txt { animation:none; width:11.6em } .tag i { animation:none } }
+  main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:clamp(24px, 4.4vw, 72px); min-height:0; }
+  .copy { min-width:0; }
+  .eyebrow { display:inline-flex; align-items:center; gap:.6em; font-size:clamp(12px, calc(var(--u) * .95), 15px); font-weight:500; color:var(--soft); border:1px solid var(--line); background:var(--card); border-radius:999px; padding:.4em .95em .4em .75em; }
+  .dot { width:.5em; height:.5em; border-radius:50%; background:var(--accent); animation:pulse 2.4s ease-out 40; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(249,80,47,.4); } 70%, 100% { box-shadow:0 0 0 .55em rgba(249,80,47,0); } }
+  h1 { margin:.42em 0 .36em; font-size:clamp(32px, calc(var(--u) * 5.4), 86px); line-height:.98; letter-spacing:-.045em; font-weight:600; }
+  h1 .b { display:block; color:#b0a89c; text-wrap:balance; }
+  ::selection { background:rgba(249,80,47,.2); }
+  .lead { margin:0; max-width:27em; font-size:clamp(14px, calc(var(--u) * 1.36), 22px); line-height:1.45; color:var(--soft); text-wrap:pretty; }
+  .cta { display:inline-flex; align-items:center; gap:.6em; margin-top:1.7em; font-size:clamp(14.5px, calc(var(--u) * 1.18), 18.5px); font-weight:500; color:#fff; background:var(--ink); border-radius:999px; padding:.85em 1.25em .85em 1.5em; box-shadow:0 1px 2px rgba(22,19,15,.2), 0 .6em 1.6em -.6em rgba(22,19,15,.45); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s; }
+  .cta svg { width:1.1em; height:1.1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .2s cubic-bezier(.2,.7,.2,1); }
+  .cta:hover { transform:translateY(-1px); box-shadow:0 1px 2px rgba(22,19,15,.2), 0 .9em 2em -.6em rgba(22,19,15,.5); }
+  .cta:hover svg { transform:translateX(3px); }
+  .cta:focus-visible, .ghost:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .price { margin:1.5em 0 0; font-size:clamp(11.5px, calc(var(--u) * .93), 14px); color:var(--muted); display:flex; flex-wrap:wrap; gap:.15em .55em; }
+  .price b { color:var(--ink); font-weight:600; }
+  .price span { white-space:nowrap; }
 
-  section.features { padding:20px 0 90px; }
-  .sh { font-size:34px; letter-spacing:-.03em; margin:0 0 10px; font-weight:800; }
-  .sl { color:#4b5563; font-size:17px; margin:0 0 36px; max-width:36em; }
-  .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px; }
-  .card .ic { width:38px; height:38px; border-radius:10px; background:#eef4fd; display:grid; place-items:center; margin-bottom:14px; }
-  .card .ic svg { width:21px; height:21px; fill:none; stroke:var(--accent); stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
-  .card h4 { margin:0 0 6px; font-size:16.5px; letter-spacing:-.01em; }
-  .card p { margin:0; color:#4b5563; font-size:14.5px; }
+  /* Maqueta: un contrato que se llena entre tres. Todo en em para que escale junto. */
+  .stage { position:relative; display:grid; place-items:center; min-width:0; isolation:isolate; }
+  /* El único acento de luz de la página. */
+  .stage:before { content:""; position:absolute; z-index:-1; width:62%; height:58%; left:19%; top:26%; border-radius:50%; background:var(--accent); opacity:.32; filter:blur(calc(var(--u) * 5.5)); }
+  .mock { width:100%; max-width:36em; font-size:clamp(10px, calc(var(--u) * 1.16), 19px); background:var(--card); border:1px solid var(--line); border-radius:1.15em; box-shadow:0 1px 2px rgba(22,19,15,.04), 0 2.4em 4.5em -2em rgba(22,19,15,.22); }
+  .bar { display:flex; align-items:center; gap:.7em; height:3.3em; padding:0 1.15em; border-bottom:1px solid var(--line); font-size:.86em; }
+  .bar .t { font-weight:600; letter-spacing:-.01em; white-space:nowrap; }
+  .bar .live { display:inline-flex; align-items:center; gap:.45em; color:var(--muted); white-space:nowrap; }
+  .avs { margin-left:auto; display:flex; }
+  .avs span { width:2.35em; height:2.35em; margin-left:-.4em; border-radius:50%; border:.16em solid var(--card); display:grid; place-items:center; color:#fff; font-size:.82em; font-weight:600; }
+  .avs svg { width:62%; height:62%; fill:#fff; }
+  .page { padding:1.5em 1.7em 1.1em; }
+  .kick { margin:0; font-size:.68em; font-weight:500; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); }
+  .page h2 { margin:.25em 0 .7em; font-size:1.42em; font-weight:600; letter-spacing:-.025em; }
+  .chips { display:flex; flex-wrap:wrap; gap:.45em; margin-bottom:.9em; font-size:.76em; color:var(--soft); }
+  .chip { display:inline-flex; align-items:center; gap:.45em; border:1px solid var(--line); border-radius:999px; padding:.22em .7em .22em .55em; white-space:nowrap; }
+  .chip i { width:.6em; height:.6em; border-radius:50%; }
+  .chip em { width:1.05em; height:1.05em; border-radius:50%; background:var(--ok); display:grid; place-items:center; }
+  .chip em svg { width:70%; height:70%; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
+  .row { display:flex; align-items:center; height:2.75em; border-top:1px solid var(--line); font-size:.95em; }
+  .lab { flex:0 0 36%; color:var(--muted); white-space:nowrap; }
+  .val { flex:1; min-width:0; white-space:pre; transition:opacity .35s; }
+  .ch { border-radius:.18em; padding:.14em 0; }
+  .ch.juan { color:#1e3a8a; background:rgba(37,99,235,.1); }
+  .ch.maria { color:#0b5d57; background:rgba(13,148,136,.11); }
+  .ch.bot { color:#a02a10; background:rgba(249,80,47,.11); }
+  /* Cursor con nombre: ancho cero para que no empuje el texto. */
+  .cur { position:relative; display:inline-block; width:0; height:1.25em; vertical-align:-.26em; }
+  .cur:before { content:""; position:absolute; left:0; top:0; bottom:0; width:.13em; border-radius:1px; background:var(--c); }
+  .cur b { position:absolute; left:0; bottom:100%; background:var(--c); color:#fff; font-size:.68em; font-weight:600; line-height:1; padding:.32em .55em; border-radius:.5em .5em .5em 0; white-space:nowrap; }
+  .cur.juan { --c:var(--juan); } .cur.maria { --c:var(--maria); } .cur.bot { --c:var(--bot); }
+  .cur.idle:before { animation:blink 1.1s steps(1) 6; }
+  @keyframes blink { 50% { opacity:0; } }
+  .hist { display:flex; align-items:center; gap:.8em; height:2.9em; padding:0 1.35em; border-top:1px solid var(--line); font-size:.78em; color:var(--muted); background:#fdfcfa; border-radius:0 0 1.4em 1.4em; }
+  .hist .h { white-space:nowrap; font-weight:500; color:var(--soft); }
+  .ticks { flex:1; min-width:0; height:1em; display:flex; align-items:center; gap:.12em; overflow:hidden; transition:opacity .35s; }
+  .ticks i { flex:0 0 .2em; height:100%; border-radius:.1em; }
+  .ticks .juan, .chip .juan, .avs .juan { background:var(--juan); }
+  .ticks .maria, .chip .maria, .avs .maria { background:var(--maria); }
+  .ticks .bot, .chip .bot, .avs .bot { background:var(--bot); }
+  .hash { font-family:"Geist Mono", ui-monospace, Menlo, monospace; font-size:.95em; white-space:nowrap; }
+  .seal { width:1.25em; height:1.25em; flex:none; border-radius:50%; background:var(--ok); display:grid; place-items:center; transition:transform .35s cubic-bezier(.3,1.5,.5,1), opacity .25s; }
+  .seal svg { width:68%; height:68%; fill:none; stroke:#fff; stroke-width:3.4; stroke-linecap:round; stroke-linejoin:round; }
+  .mock.busy .seal { transform:scale(.4); opacity:0; }
+  .mock.wipe .val, .mock.wipe .ticks { opacity:0; }
 
-  .agents { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:44px; align-items:center; background:#fff; border:1px solid var(--line); border-radius:20px; padding:40px; margin-bottom:90px; }
-  pre { margin:0; background:#0f172a; color:#e2e8f0; border-radius:12px; padding:20px 22px; font:13.5px/1.7 ui-monospace, Menlo, monospace; overflow:auto; }
-  pre .c { color:#64748b; } pre .k { color:#93c5fd; } pre .s { color:#fcd34d; }
-  footer { border-top:1px solid var(--line); padding:26px 0 40px; color:var(--muted); font-size:14px; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
-  footer a { color:var(--ink); font-weight:600; text-decoration:none; }
+  footer { height:clamp(34px, calc(var(--u) * 4), 60px); display:flex; align-items:center; justify-content:space-between; font-size:clamp(11.5px, calc(var(--u) * .86), 13.5px); color:var(--muted); }
+  footer a { color:var(--soft); font-weight:500; }
+  footer a:hover { color:var(--ink); }
 
-  @media (max-width: 900px) {
-    .hero, .agents { grid-template-columns:minmax(0,1fr); gap:36px; }
-    h1 { font-size:40px; } .grid { grid-template-columns:minmax(0,1fr); } .agents { padding:26px; }
+  /* Entrada suave, una sola vez. */
+  .rise { animation:rise .8s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d, 0s); }
+  @keyframes rise { from { opacity:0; transform:translateY(.9em); } }
+
+  /* Vertical (teléfono): una columna centrada; la unidad pasa a depender sobre todo del alto. */
+  @media (max-width: 820px), (max-aspect-ratio: 1/1) {
+    :root { --u:min(2.56vw, 1.185vh); }
+    @supports (height:1dvh) { :root { --u:min(2.56vw, 1.185dvh); } }
+    nav { height:calc(var(--u) * 6.4); }
+    .logo { font-size:calc(var(--u) * 1.6); gap:.45em; }
+    .navr { font-size:calc(var(--u) * 1.18); gap:.5em; }
+    .navr .ghost { padding:.6em .9em; }
+    main { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; align-content:center; gap:calc(var(--u) * 3); }
+    .copy { text-align:center; display:flex; flex-direction:column; align-items:center; }
+    .eyebrow { font-size:calc(var(--u) * 1.2); }
+    h1 { font-size:calc(var(--u) * 3.9); }
+    .lead { font-size:calc(var(--u) * 1.5); max-width:23em; }
+    .cta { font-size:calc(var(--u) * 1.55); margin-top:1.3em; }
+    .price { font-size:calc(var(--u) * 1.2); justify-content:center; column-gap:1.3em; margin-top:1.3em; max-width:27em; }
+    .price .sep { display:none; }
+    .mock { font-size:calc(var(--u) * 1.22); max-width:34em; }
+    .chips { display:none; }
+    .page { padding:1.2em 1.4em .8em; }
+    footer { height:calc(var(--u) * 4.4); justify-content:center; font-size:calc(var(--u) * 1.15); }
+    footer .mx { display:none; }
+  }
+  /* Poco alto: se quita lo secundario antes que encoger la letra. */
+  @media (max-height: 620px) { .chips, .eyebrow { display:none; } h1 { margin-top:0; } }
+  @media (max-height: 430px) { .kick, .hist, footer .mx { display:none; } .price { margin-top:1em; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rise, .dot, .cur.idle:before { animation:none; }
+    .cta, .cta svg, .seal, .val, .ticks { transition:none; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <nav>
-    <a class="logo" href="/"><b>${'<svg viewBox="0 0 24 24"><path d="M7 4h7l4 4v12H7z"/><path d="M14 4v4h4"/><path d="M10 13h5M10 16.5h3"/></svg>'}</b>FancyFiles</a>
-    <a class="btn sm" href="https://www.easybits.cloud/login">Entrar con EasyBits</a>
-  </nav>
+<nav>
+  <a class="logo" href="/" aria-label="FancyFiles"><img src="${LOGO}" alt="" width="64" height="64">FancyFiles</a>
+  <div class="navr">
+    <div class="lang" role="group" aria-label="Idioma / Language"><button type="button" data-lang="es" aria-pressed="true">ES</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
+    <a class="ghost" href="https://www.easybits.cloud/login" data-t="signin">${t.signin}</a>
+  </div>
+</nav>
 
-  <header class="hero">
-    <div>
-      <span class="tag"><i></i>Documentos en vivo</span>
-      <h1>Documentos que se escriben <em>juntos</em>, y se sabe quién escribió qué.</h1>
-      <p class="lead">Contratos, formularios y propuestas que llenan tus clientes, tu equipo y tu agente al mismo tiempo. Cada letra queda a nombre de quien la escribió.</p>
-      <div class="ctas">
-        <a class="btn primary" href="https://www.easybits.cloud/login">Crear mi primer documento</a>
-        <a class="btn" href="https://www.easybits.cloud/docs">Ver la documentación</a>
+<main>
+  <div class="copy">
+    <div class="eyebrow rise"><i class="dot"></i><span data-t="eyebrow">${t.eyebrow}</span></div>
+    <h1 class="rise" style="--d:.06s"><span data-t="h1a">${t.h1a}</span> <span class="b" data-t="h1b">${t.h1b}</span></h1>
+    <p class="lead rise" style="--d:.12s" data-t="lead">${t.lead}</p>
+    <a class="cta rise" style="--d:.18s" href="https://www.easybits.cloud/login"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <p class="price rise" style="--d:.24s"><span><b data-t="p1a">${t.p1a}</b> <span data-t="p1b">${t.p1b}</span></span><span class="sep">·</span><span data-t="p2">${t.p2}</span><span class="sep">·</span><span data-t="p3">${t.p3}</span></p>
+  </div>
+
+  <div class="stage rise" style="--d:.2s">
+    <div class="mock" role="img" aria-label="${t.aria}">
+      <div class="bar">
+        <span class="t" data-t="doc">${t.doc}</span>
+        <span class="live"><i class="dot"></i><span data-t="writing">${t.writing}</span></span>
+        <span class="avs"><span class="juan">JP</span><span class="maria">ML</span><span class="bot">${SPARK}</span></span>
       </div>
-      <p class="fine">Con tu cuenta de EasyBits. Sin instalar nada: tus invitados sólo abren su liga.</p>
-    </div>
-
-    <div class="mock" aria-label="Ejemplo: tres personas llenando un contrato al mismo tiempo">
-      <div class="mbar"><span class="t">Contrato de servicios</span><span class="live">En vivo</span>
-        <span class="avs"><span style="background:var(--juan)">JP</span><span style="background:var(--maria)">ML</span><span style="background:var(--bot)">IA</span></span></div>
-      <div class="mbody">
-        <h3>Datos del cliente</h3>
+      <div class="page">
+        <p class="kick" data-t="kick">${t.kick}</p>
+        <h2 data-t="h2">${t.h2}</h2>
         <div class="chips">
-          <span class="chip"><i style="background:var(--juan)"></i>Juan Pérez<span class="ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span>
-          <span class="chip"><i style="background:var(--maria)"></i>María López<span class="ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span>
-          <span class="chip"><i style="background:var(--bot)"></i>Agente del despacho</span>
+          <span class="chip"><i class="juan"></i>Juan Pérez<em>${CHECK}</em></span>
+          <span class="chip"><i class="maria"></i>María López<em>${CHECK}</em></span>
+          <span class="chip"><i class="bot"></i><span data-t="agent">${t.agent}</span></span>
         </div>
-        <table>
-          <tr><td>Nombre completo</td><td><span class="typed t1"><span class="txt">Juan Pérez Gómez</span><span class="caret"></span><span class="name">Juan Pérez</span></span></td></tr>
-          <tr><td>RFC</td><td><span class="typed t2"><span class="txt">PEGJ850101AB1</span><span class="caret"></span><span class="name">María López</span></span></td></tr>
-          <tr><td>Honorarios</td><td><span class="typed t3"><span class="txt">$25,000 MXN más IVA</span><span class="caret"></span><span class="name">Agente</span></span></td></tr>
-        </table>
+        ${rows}
+      </div>
+      <div class="hist">
+        <span class="h" data-t="hist">${t.hist}</span>
+        <span class="ticks">${ticks}</span>
+        <span class="hash">#9f3ac21e</span>
+        <span class="seal">${CHECK}</span>
       </div>
     </div>
-  </header>
+  </div>
+</main>
 
-  <section class="features">
-    <h2 class="sh">Todo lo que un documento compartido debería hacer</h2>
-    <p class="sl">Lo de un editor colaborativo, más lo que pide un contrato: identidad, evidencia y archivos listos para firmar.</p>
-    <div class="grid">
-      ${FEATURES.map(([k, t, d]) => `<div class="card"><div class="ic">${icon(k)}</div><h4>${t}</h4><p>${d}</p></div>`).join("")}
-    </div>
-  </section>
+<footer>
+  <span><span data-t="by">${t.by}</span> <a href="https://www.easybits.cloud">EasyBits</a></span>
+  <span class="mx" data-t="made">${t.made}</span>
+</footer>
 
-  <section class="agents">
-    <div>
-      <h2 class="sh">Tu agente lo llena contigo</h2>
-      <p class="sl" style="margin-bottom:22px">Un agente crea el contrato, invita al cliente y llena lo que ya sabe. Lo que escribe queda a su nombre, igual que lo de cualquier persona.</p>
-      <a class="btn" href="https://www.easybits.cloud/docs">MCP, API y CLI</a>
-    </div>
-<pre><span class="c"># crea un contrato cerrado a invitados</span>
-<span class="k">easybits live create</span> --title <span class="s">"Contrato"</span> \\
-  --file contrato.md --access invited
+<script>
+// Idioma (ES | EN, sin recargar) y maqueta: tres autores llenan el contrato a la vez.
+// Ciclo finito: tras MAX vueltas queda el contrato completo.
+(function () {
+  var T = ${JSON.stringify(T)};
+  var CAST = ${JSON.stringify(CAST)};
+  var WHO = ${JSON.stringify(ROW_WHO)};
+  var MAX = 8, HOLD = 6500;
+  var mock = document.querySelector(".mock");
+  var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var fields = [].slice.call(mock.querySelectorAll(".val"));
+  var labs = [].slice.call(mock.querySelectorAll(".lab"));
+  var ticks = mock.querySelector(".ticks"), hash = mock.querySelector(".hash");
+  var btns = [].slice.call(document.querySelectorAll(".lang button"));
+  var meta = document.querySelector('meta[name="description"]');
+  // gen invalida los temporizadores de una vuelta anterior cuando se cambia de idioma.
+  var lang = "es", gen = 0, cycle = 0, pending = 0;
 
-<span class="c"># invita al cliente: su liga llega a su correo</span>
-<span class="k">easybits live share</span> Contrato --to cliente@empresa.mx
+  function hex() { var s = "#"; for (var i = 0; i < 8; i++) s += "0123456789abcdef".charAt(Math.floor(Math.random() * 16)); return s; }
+  function letter(who, text) { var s = document.createElement("span"); s.className = "ch " + who; s.textContent = text; return s; }
+  function tick(who) { var t = document.createElement("i"); t.className = who; ticks.appendChild(t); }
+  function empty() { fields.forEach(function (f) { f.textContent = ""; }); ticks.textContent = ""; }
 
-<span class="c"># cuando lo llene, el PDF para firmar</span>
-<span class="k">easybits live export</span> Contrato --format pdf</pre>
-  </section>
+  // Contrato completo, sin animar (movimiento reducido).
+  function paintFinal() {
+    empty();
+    WHO.forEach(function (who, i) {
+      var txt = T[lang].values[i];
+      fields[i].appendChild(letter(who, txt));
+      for (var k = 0; k < txt.length; k++) tick(who);
+    });
+    mock.classList.remove("busy", "wipe");
+  }
 
-  <footer>
-    <span>FancyFiles · un producto de <a href="https://www.easybits.cloud">EasyBits</a>, la nube para agentes.</span>
-    <span>Hecho en México</span>
-  </footer>
-</div>
+  function type(actor, g) {
+    var jobs = [];
+    WHO.forEach(function (who, i) { if (who === actor.who) jobs.push([i, T[lang].values[i]]); });
+    var cur = document.createElement("span");
+    cur.className = "cur " + actor.who;
+    cur.innerHTML = "<b></b>";
+    cur.firstChild.textContent = T[lang].names[actor.who];
+    var j = 0;
+    function next() {
+      if (g !== gen) return;
+      if (j >= jobs.length) { cur.classList.add("idle"); if (--pending === 0) finish(g); return; }
+      var job = jobs[j++], el = fields[job[0]], txt = job[1], i = 0;
+      cur.classList.remove("idle");
+      el.appendChild(cur);
+      (function step() {
+        if (g !== gen) return;
+        if (i >= txt.length) { cur.classList.add("idle"); setTimeout(next, 520); return; }
+        el.insertBefore(letter(actor.who, txt.charAt(i++)), cur);
+        // Cada letra deja su marca en el historial, del color de quien la escribió.
+        tick(actor.who);
+        hash.textContent = hex();
+        setTimeout(step, actor.speed * (0.55 + Math.random() * 0.9));
+      })();
+    }
+    setTimeout(next, actor.at);
+  }
+
+  function finish(g) {
+    mock.classList.remove("busy");
+    if (++cycle >= MAX) return;
+    setTimeout(function () {
+      if (g !== gen) return;
+      if (document.hidden) { cycle = MAX; return; }
+      mock.classList.add("wipe");
+      setTimeout(function () { if (g === gen) run(g); }, 420);
+    }, HOLD);
+  }
+
+  function run(g) {
+    empty();
+    mock.classList.remove("wipe");
+    mock.classList.add("busy");
+    pending = CAST.length;
+    CAST.forEach(function (actor) { type(actor, g); });
+  }
+
+  function setLang(next, save) {
+    lang = next;
+    var d = T[lang];
+    document.documentElement.lang = lang === "es" ? "es-MX" : "en";
+    document.title = d.title;
+    if (meta) meta.setAttribute("content", d.desc);
+    [].forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = d[el.getAttribute("data-t")]; });
+    labs.forEach(function (el, i) { el.textContent = d.labels[i]; });
+    mock.setAttribute("aria-label", d.aria);
+    btns.forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
+    if (save) { try { localStorage.setItem("ff-lang", lang); } catch (e) {} }
+    gen++; cycle = 0;
+    if (reduce) paintFinal(); else run(gen);
+  }
+
+  // Idioma inicial: el elegido antes; si no, el del navegador (es* → español, lo demás → inglés).
+  var first = null;
+  try { first = localStorage.getItem("ff-lang"); } catch (e) {}
+  if (first !== "es" && first !== "en") first = /^es/i.test(navigator.language || "") ? "es" : "en";
+  btns.forEach(function (b) { b.addEventListener("click", function () { var l = b.getAttribute("data-lang"); if (l !== lang) setLang(l, true); }); });
+  setLang(first, false);
+})();
+</script>
 </body>
 </html>`;
 }
