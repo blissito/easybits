@@ -8,6 +8,7 @@
  *   DELETE /api/docs/:id                admin
  *   GET    /api/docs/:id/alarms         todos   · POST admin {at|every_s, action} · DELETE /alarms/:aid admin
  *   POST   /api/docs/:id/share          edit    {role: "view"|"edit"} → {url} (una liga igual o menor a la tuya)
+ *   POST   /api/docs/:id/upload         edit    (bytes de una imagen) → {url} en Archivos de EasyBits
  *   POST   /api/docs/:id/invite         edit    {email, name, from?} → EasyBits manda la liga personal a ese correo
  *   GET    /api/docs/:id/invites        edit    → invitados con estado · POST admin {email, name, from} (lo registra EasyBits)
  *   GET    /api/docs/:id/authors        todos   → quién es cada clientID (para pintar quién escribió)
@@ -36,6 +37,8 @@ export type Env = {
   /** Donde EasyBits recibe invitaciones firmadas. Default: el origen de CALLBACK_URL + /api/v2/live-docs/invite. */
   INVITE_URL?: string;
   EXPORT_URL?: string;
+  /** Donde EasyBits recibe imágenes firmadas. Default: origen de CALLBACK_URL + /api/v2/live-docs/upload. */
+  UPLOAD_URL?: string;
 };
 
 const DO_ORIGIN = "http://do";
@@ -131,7 +134,7 @@ export default {
       });
     }
 
-    m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?)?$/);
+    m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/upload|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?)?$/);
     if (!m) return json({ error: "no encontrado" }, 404);
     const [, id, sub, alarmId] = m;
     const verified = await verifyTicket(env.SECRET, tokenOf(req, url), id);
@@ -211,6 +214,29 @@ export default {
       const headers = new Headers({ "cache-control": "no-store" });
       for (const h of ["content-type", "content-disposition"]) { const v = r.headers.get(h); if (v) headers.set(h, v); }
       return new Response(r.body, { status: r.status, headers });
+    }
+
+    // Subir una imagen: la guarda EasyBits en Archivos (de quien es dueño del documento) y regresa la liga
+    // del CDN. Aquí sólo se valida y se firma qué documento, qué tipo y el sha256 de los bytes.
+    if (sub === "/upload" && req.method === "POST") {
+      if (t.role === "view") return json({ error: "sólo lectura" }, 403);
+      const type = (req.headers.get("content-type") || "").split(";")[0].trim();
+      if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(type)) return json({ error: "Sólo imágenes PNG, JPG, GIF o WebP" }, 415);
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      if (!bytes.length) return json({ error: "imagen vacía" }, 400);
+      if (bytes.length > 10 * 1024 * 1024) return json({ error: "La imagen pasa de 10 MB" }, 413);
+      const target = env.UPLOAD_URL || (env.CALLBACK_URL ? new URL("/api/v2/live-docs/upload", env.CALLBACK_URL).href : "");
+      if (!target) return json({ error: "Subir imágenes no está configurado" }, 503);
+      const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const name = decodeURIComponent(req.headers.get("x-file-name") || "imagen").replace(/[^\w .-]+/g, "").slice(0, 60) || "imagen";
+      const meta = JSON.stringify({ doc: id, type, size: bytes.length, sha256: sha, name, at: Date.now() });
+      const r = await fetch(target, {
+        method: "POST",
+        headers: { "content-type": type, "x-eb-meta": meta, "x-eb-signature": await signBody(env.SECRET, meta) },
+        body: bytes,
+      }).catch(() => null);
+      if (!r) return json({ error: "No se pudo contactar a EasyBits" }, 502);
+      return new Response(r.body, { status: r.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
 
     // Invitados y su estado. POST lo usa EasyBits al invitar por API/MCP/CLI (ticket admin).

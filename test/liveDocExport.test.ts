@@ -29,3 +29,22 @@ describe("exportar documento vivo", () => {
     expect(fileName("Contrato de señor Pérez / 2027", "pdf")).toBe("Contrato-de-senor-Perez-2027.pdf");
   });
 });
+
+describe("inlineImages", () => {
+  it("cambia por su texto alterno las imágenes de un origen no permitido (sin descargarlas)", async () => {
+    const { inlineImages } = await import("~/.server/core/liveDocExport");
+    const out = await inlineImages('<p>a</p><img src="https://169.254.169.254/x.png" alt="Logo">', () => false);
+    expect(out).toBe("<p>a</p><em>[Logo]</em>");
+  });
+});
+
+describe("imageTypeOf", () => {
+  it("reconoce el tipo por los bytes, no por lo que se declara", async () => {
+    const { imageTypeOf } = await import("~/.server/core/liveDocOperations");
+    expect(imageTypeOf(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe("image/png");
+    expect(imageTypeOf(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(imageTypeOf(Buffer.from("GIF89a...", "latin1"))).toBe("image/gif");
+    expect(imageTypeOf(Buffer.from("RIFF\0\0\0\0WEBPVP8 ", "latin1"))).toBe("image/webp");
+    expect(imageTypeOf(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull();
+  });
+});

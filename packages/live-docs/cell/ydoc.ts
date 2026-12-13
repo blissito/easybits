@@ -6,7 +6,7 @@
 // Cada nodo de primer nivel lleva `id` (lo pone UniqueID en el navegador y aquí al crear): es la llave
 // de `replace`/`delete`/`insert after` de las ops.
 import * as Y from "yjs";
-import { blocksFromMarkdown, newId, type Block, type BlockType, type Op, type OpFail, type OpsResult } from "../src/blocks";
+import { blocksFromMarkdown, imageMd, newId, parseImage, type Block, type BlockType, type Op, type OpFail, type OpsResult } from "../src/blocks";
 
 export const FIELD = "default";
 
@@ -109,6 +109,16 @@ export function blockToY(b: { id?: string; type: BlockType; md: string; status?:
       el.insert(0, [t]);
       return el;
     }
+    case "img": {
+      // Una imagen sin liga https válida queda como párrafo con su texto (nunca un <img> roto o con otra URL).
+      const im = parseImage(b.md);
+      if (!im) return textEl("paragraph", b.md, { id });
+      const el = new Y.XmlElement("image");
+      el.setAttribute("id", id);
+      el.setAttribute("src", im.src);
+      el.setAttribute("alt", im.alt);
+      return el;
+    }
     case "hr": {
       const el = new Y.XmlElement("horizontalRule");
       el.setAttribute("id", id);
@@ -187,6 +197,8 @@ export function yToBlock(el: Y.XmlElement): Block {
       return { id, type: "code", md: el.toArray().map((c) => (c instanceof Y.XmlText ? c.toString() : "")).join(""), status: "ok" };
     case "horizontalRule":
       return { id, type: "hr", md: "", status: "ok" };
+    case "image":
+      return { id, type: "img", md: imageMd(String(el.getAttribute("src") || ""), String(el.getAttribute("alt") || "")), status: "ok" };
     case "table": {
       const rows = kids.map((r) => r.toArray().filter((c): c is Y.XmlElement => c instanceof Y.XmlElement).map((c) => textOf(c).replace(/\|/g, "\\|").replace(/\n/g, " ")));
       const lines = rows.map((r) => `| ${r.join(" | ")} |`);

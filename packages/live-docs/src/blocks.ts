@@ -4,7 +4,15 @@
 // agente) suele tener su propio bloque, así que no hay conflicto que resolver.
 // Puro y sin imports: lo prueban los tests de node y lo usa el DO.
 
-export const BLOCK_TYPES = ["p", "h1", "h2", "h3", "li", "ol", "todo", "quote", "code", "hr", "table"] as const;
+export const BLOCK_TYPES = ["p", "h1", "h2", "h3", "li", "ol", "todo", "quote", "code", "hr", "table", "img"] as const;
+
+/** `![texto alterno](https://…)` en una línea sola: un bloque de imagen. */
+export const IMAGE_MD = /^!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)$/;
+export function parseImage(md: string): { alt: string; src: string } | null {
+  const m = md.trim().match(IMAGE_MD);
+  return m ? { alt: m[1], src: m[2] } : null;
+}
+export const imageMd = (src: string, alt = "") => `![${alt.replace(/[\[\]\n]/g, " ").trim()}](${src})`;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export interface Block {
@@ -109,6 +117,9 @@ export function blocksFromMarkdown(md: string, author?: string): Block[] {
     } else if ((m = line.match(/^>\s?(.*)$/))) {
       flush();
       out.push(normalizeBlock({ type: "quote", md: m[1] }, author)!);
+    } else if (IMAGE_MD.test(line.trim())) {
+      flush();
+      out.push(normalizeBlock({ type: "img", md: line.trim() }, author)!);
     } else if (/^\s*(---|\*\*\*)\s*$/.test(line)) {
       flush();
       out.push(normalizeBlock({ type: "hr", md: "" }, author)!);

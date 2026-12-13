@@ -20,6 +20,8 @@ import { requireScope } from "../apiAuth";
 import { getUserPlan, type PlanKey } from "~/lib/plans";
 import { exportLiveDoc, isExportFormat, type ExportFormat } from "./liveDocExport";
 import { storeRender } from "./fleetRender";
+import { ownerContext } from "./hostingMonitorOperations";
+import { createHash } from "node:crypto";
 
 export const LIVE_DOC_LIMITS: Record<PlanKey, number> = { Byte: 10, Mega: 100, Tera: 1000 };
 
@@ -138,6 +140,39 @@ export async function exportFromCell(rawBody: string, signature: string | null) 
   if (!d) throw bad("Documento no encontrado", 404);
   const snap = await liveDocsClient().get(d.cellDocId);
   return exportLiveDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, b.format as ExportFormat);
+}
+
+const IMAGE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+
+/** El tipo real por sus primeros bytes (el encabezado lo pone quien sube: no se le cree). */
+export function imageTypeOf(b: Buffer): string | null {
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 6 && /^GIF8[79]a$/.test(b.subarray(0, 6).toString("latin1"))) return "image/gif";
+  if (b.length >= 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
+}
+
+/**
+ * Imagen que alguien sube desde el editor: la célula firma {doc, type, size, sha256, at} y manda los bytes.
+ * Se guarda en Archivos del DUEÑO del documento (pública por CDN, como cualquier imagen que se comparte).
+ */
+export async function uploadFromCell(bytes: Buffer, metaRaw: string | null, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!metaRaw || !(await verifyBody(secret, metaRaw, signature))) throw bad("Firma inválida", 401);
+  const m = JSON.parse(metaRaw) as { doc: string; type: string; size: number; sha256: string; name?: string; at: number };
+  if (!m.at || Math.abs(Date.now() - m.at) > 5 * 60_000) throw bad("Petición vencida", 401);
+  const ext = IMAGE_EXT[m.type];
+  if (!ext) throw bad("Sólo imágenes PNG, JPG, GIF o WebP", 415);
+  if (bytes.length !== m.size || bytes.length > 10 * 1024 * 1024) throw bad("Tamaño inválido", 400);
+  if (createHash("sha256").update(bytes).digest("hex") !== m.sha256) throw bad("La imagen no coincide con la firma", 401);
+  if (imageTypeOf(bytes) !== m.type) throw bad("El archivo no es una imagen PNG, JPG, GIF o WebP", 415);
+  const d = await db.liveDoc.findFirst({ where: { cellDocId: String(m.doc) } });
+  if (!d) throw bad("Documento no encontrado", 404);
+  const ctx = await ownerContext(d.ownerId);
+  if (!ctx) throw bad("Dueño no encontrado", 404);
+  const { url, fileId } = await storeRender(ctx, bytes, m.type, `doc-${d.cellDocId}-${String(m.name || "imagen")}`, ext);
+  return { url, fileId };
 }
 
 export async function inviteFromCell(rawBody: string, signature: string | null) {

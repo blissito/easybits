@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyOps, blocksFromMarkdown, blocksToMarkdown, type Block } from "../src/blocks.ts";
+import { applyOps, blocksFromMarkdown, blocksToMarkdown, imageMd, parseImage, type Block } from "../src/blocks.ts";
 
 const base = (): Block[] => [
   { id: "a", type: "h1", md: "Precios", status: "ok" },
@@ -44,4 +44,12 @@ test("listas numeradas y tablas", () => {
   const blocks = blocksFromMarkdown(md);
   assert.deepEqual(blocks.map((b) => b.type), ["ol", "ol", "table"]);
   assert.equal(blocksToMarkdown(blocks), md);
+});
+
+test("una imagen en su propia línea es un bloque img (sólo https)", () => {
+  const b = blocksFromMarkdown("Antes\n\n![Logo del despacho](https://cdn.ejemplo.mx/logo.png)\n\n![x](http://inseguro/x.png)");
+  assert.equal(b[1].type, "img");
+  assert.deepEqual(parseImage(b[1].md), { alt: "Logo del despacho", src: "https://cdn.ejemplo.mx/logo.png" });
+  assert.equal(b[2].type, "p");
+  assert.equal(imageMd("https://a.mx/b.png", "Un [raro]\nalt"), "![Un  raro  alt](https://a.mx/b.png)");
 });

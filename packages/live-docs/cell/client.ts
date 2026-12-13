@@ -10,6 +10,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import UniqueID from "@tiptap/extension-unique-id";
+import ImageExt from "@tiptap/extension-image";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
@@ -215,10 +216,12 @@ async function main() {
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
+      // Imágenes como bloque propio; sólo ligas https (las sube EasyBits a Archivos, nunca base64 en el documento).
+      ImageExt.configure({ inline: false, allowBase64: false }),
       Placeholder.configure({ placeholder: "Escribe algo… (# título, - lista, [] pendiente, | tabla)" }),
       Pending,
       UniqueID.configure({
-        types: ["paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "table", "horizontalRule"],
+        types: ["paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "table", "horizontalRule", "image"],
         filterTransaction: (tr) => !isChangeOrigin(tr),
       }),
       Collaboration.configure({ document: ydoc, field: "default", ySyncOptions: { permanentUserData: attribution.pud as any, colorMapping } }),
@@ -678,6 +681,7 @@ async function main() {
     todo: '<rect x="3.5" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>',
     table: '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 12h17M12 4v16"/>',
     hr: '<path d="M4 12h16M7 7h10M7 17h10"/>',
+    img: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 4"/>',
     undo: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',
     redo: '<path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/>',
   };
@@ -701,12 +705,60 @@ async function main() {
     { id: "ul", title: "Lista", run: () => c().toggleBulletList().run(), active: () => editor.isActive("bulletList") },
     { id: "ol", title: "Lista numerada", run: () => c().toggleOrderedList().run(), active: () => editor.isActive("orderedList") },
     { id: "todo", title: "Pendientes", run: () => c().toggleTaskList().run(), active: () => editor.isActive("taskList") },
+    { id: "img", title: "Imagen (también puedes pegarla o arrastrarla)", run: () => pickImage() },
     { id: "table", title: "Tabla", run: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), active: () => editor.isActive("table") },
     { id: "hr", title: "Separador", run: () => c().setHorizontalRule().run() },
     "<>",
     { id: "undo", title: "Deshacer (⌘Z)", run: () => c().undo().run(), disabled: () => !editor.can().undo() },
     { id: "redo", title: "Rehacer (⇧⌘Z)", run: () => c().redo().run(), disabled: () => !editor.can().redo() },
   ];
+  // ── Imágenes: se suben a Archivos de EasyBits (la célula firma) y el documento guarda la liga ──
+  const IMG_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  const IMG_MAX = 10 * 1024 * 1024;
+  async function uploadImage(file: File, at?: number) {
+    if (!IMG_TYPES.includes(file.type)) return toast("Sólo imágenes PNG, JPG, GIF o WebP");
+    if (file.size > IMG_MAX) return toast("La imagen pasa de 10 MB");
+    toast(`Subiendo ${file.name || "imagen"}…`);
+    const r = await fetch(`/api/docs/${encodeURIComponent(DOC)}/upload`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": file.type, "x-file-name": encodeURIComponent(file.name || "imagen") },
+      body: file,
+    }).catch(() => null);
+    const j = r ? ((await r.json().catch(() => ({}))) as { url?: string; error?: string }) : {};
+    if (!r?.ok || !j.url) return toast(j.error || "No se pudo subir la imagen");
+    const alt = (file.name || "").replace(/\.[a-z0-9]+$/i, "");
+    const ch = editor.chain().focus();
+    (at !== undefined ? ch.insertContentAt(at, { type: "image", attrs: { src: j.url, alt } }) : ch.setImage({ src: j.url, alt })).run();
+  }
+  function pickImage() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = IMG_TYPES.join(",");
+    input.onchange = () => input.files?.[0] && uploadImage(input.files[0]);
+    input.click();
+  }
+  if (canEdit) {
+    // Pegar o arrastrar una imagen: se sube y entra donde se soltó (o donde está el cursor).
+    editor.setOptions({
+      editorProps: {
+        ...editor.options.editorProps,
+        handlePaste: (_view, e) => {
+          const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/"));
+          if (!f) return false;
+          uploadImage(f);
+          return true;
+        },
+        handleDrop: (view, e) => {
+          const f = [...((e as DragEvent).dataTransfer?.files ?? [])].find((x) => x.type.startsWith("image/"));
+          if (!f) return false;
+          const pos = view.posAtCoords({ left: (e as DragEvent).clientX, top: (e as DragEvent).clientY })?.pos;
+          uploadImage(f, pos);
+          return true;
+        },
+      },
+    });
+  }
+
   const bar = $("toolbar");
   if (!canEdit) bar.parentElement!.remove();
   else {

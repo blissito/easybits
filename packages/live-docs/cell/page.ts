@@ -76,6 +76,8 @@ export function pageHtml(docId: string, assetVersion: string): string {
 
   /* Tablas */
   .tableWrapper { overflow-x:auto; margin:1em 0; }
+  .tiptap img { display:block; max-width:100%; height:auto; margin:10px 0 14px; border-radius:8px; border:1px solid var(--line); }
+  .tiptap img.ProseMirror-selectednode { outline:2px solid #2563eb; outline-offset:2px; }
   .tiptap table { border-collapse:collapse; width:100%; font-size:14.5px; table-layout:fixed; }
   .tiptap th, .tiptap td { border:1px solid var(--line); padding:8px 10px; vertical-align:top; position:relative; }
   .tiptap th { background:#f7f8fa; font-weight:700; text-align:left; }

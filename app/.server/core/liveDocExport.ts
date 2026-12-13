@@ -5,6 +5,49 @@ import { marked, type Tokens } from "marked";
 import * as XLSX from "xlsx";
 import HTMLtoDOCX from "html-to-docx";
 import { withPage } from "./browserPool";
+import { PUBLIC_ASSET_HOST, PUBLIC_BUCKET } from "../storage";
+
+/** Sólo las imágenes de nuestro CDN entran al archivo (las que subió el editor a Archivos). */
+const imageAllowed = (src: string) => {
+  try {
+    const u = new URL(src);
+    return u.protocol === "https:" && u.hostname === `${PUBLIC_BUCKET}.${PUBLIC_ASSET_HOST}`;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Incrusta como data URL las imágenes permitidas (máx. 20, 10 MB c/u) y cambia las demás por su texto
+ * alterno: ni Word ni el navegador del servidor descargan nada de un origen que puso el documento.
+ */
+export async function inlineImages(html: string, allowed: (src: string) => boolean = imageAllowed): Promise<string> {
+  const found = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+  const cache = new Map<string, string | null>();
+  let n = 0;
+  for (const tag of new Set(found)) {
+    const src = (tag.match(/\ssrc="([^"]*)"/) || [])[1]?.replace(/&amp;/g, "&") || "";
+    if (!cache.has(src)) {
+      let data: string | null = null;
+      if (allowed(src) && n++ < 20) {
+        const r = await fetch(src, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+        const type = r?.headers.get("content-type")?.split(";")[0] || "";
+        if (r?.ok && type.startsWith("image/")) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (buf.length <= 10 * 1024 * 1024) data = `data:${type};base64,${buf.toString("base64")}`;
+        }
+      }
+      cache.set(src, data);
+    }
+  }
+  return html.replace(/<img\b[^>]*>/g, (tag) => {
+    const src = (tag.match(/\ssrc="([^"]*)"/) || [])[1]?.replace(/&amp;/g, "&") || "";
+    const data = cache.get(src);
+    if (data) return tag.replace(/\ssrc="[^"]*"/, ` src="${data}"`);
+    const alt = (tag.match(/\salt="([^"]*)"/) || [])[1] || "imagen";
+    return `<em>[${alt}]</em>`;
+  });
+}
 
 export const EXPORT_FORMATS = ["pdf", "docx", "xlsx", "csv"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
@@ -72,6 +115,7 @@ export function docHtml(title: string, markdown: string) {
   table { border-collapse:collapse; width:100%; margin:6pt 0 10pt; font-size:10.5pt; }
   th, td { border:1px solid #d1d5db; padding:5pt 7pt; text-align:left; vertical-align:top; } th { background:#f3f4f6; }
   blockquote { margin:0 0 8pt; padding:2pt 0 2pt 10pt; border-left:3px solid #d1d5db; color:#4b5563; }
+  img { display:block; max-width:100%; height:auto; margin:6pt 0 10pt; }
   code { font-family: Menlo, monospace; font-size:10pt; } pre { background:#f3f4f6; padding:8pt; border-radius:4pt; }
   tr, li, blockquote { break-inside:avoid; } h1, h2, h3 { break-after:avoid; }
 </style></head><body>${head}${body}</body></html>`;
@@ -101,7 +145,7 @@ export async function exportLiveDoc(doc: { title: string; markdown: string }, fo
     }
     return done(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
   }
-  const html = docHtml(title, markdown);
+  const html = await inlineImages(docHtml(title, markdown));
   if (format === "docx") {
     const out = await HTMLtoDOCX(html, null, { title, font: "Arial", fontSize: 23, table: { row: { cantSplit: true } } });
     return done(Buffer.isBuffer(out) ? out : Buffer.from(await (out as Blob).arrayBuffer()));
