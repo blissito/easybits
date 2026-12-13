@@ -1174,7 +1174,8 @@ async function main() {
           const rev = document.createElement("button");
           rev.type = "button";
           rev.className = "agents-rev";
-          rev.textContent = "Desconectar";
+          rev.title = `Desconectar a ${g.name}`;
+          rev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M4 4l16 16"/></svg>';
           rev.onclick = async () => {
             rev.disabled = true;
             await api(`/${encodeURIComponent(g.jti)}`, { method: "DELETE" }).catch(() => null);
@@ -1188,10 +1189,26 @@ async function main() {
       }
       $("share").addEventListener("click", () => paintAgents());
       $("copy").addEventListener("click", () => paintAgents());
-      $("agentCopy").onclick = async () => {
-        await navigator.clipboard.writeText(($("agentUrl") as HTMLInputElement).value).catch(() => {});
-        toast("Liga copiada: pégala en tu agente");
+      // Copiar con palomita en el mismo botón (y aviso) para que se note que sí se copió.
+      const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+      const copyBtn = (btnId: string, inputId: string, what: string) => {
+        const btn = $(btnId);
+        const icon = btn.innerHTML;
+        btn.onclick = async () => {
+          const input = $(inputId) as HTMLInputElement;
+          input.select();
+          await navigator.clipboard.writeText(input.value).catch(() => document.execCommand("copy"));
+          btn.innerHTML = CHECK;
+          btn.classList.add("done");
+          toast(`${what} copiado`);
+          setTimeout(() => {
+            btn.innerHTML = icon;
+            btn.classList.remove("done");
+          }, 1600);
+        };
       };
+      copyBtn("agentCopy", "agentUrl", "Liga");
+      copyBtn("agentCmdCopy", "agentCmd", "Comando");
       aform.onsubmit = async (e) => {
         e.preventDefault();
         const btn = $("agentBtn") as HTMLButtonElement;
@@ -1202,9 +1219,9 @@ async function main() {
           if (!r.ok || !j.url) throw new Error(j.error || `Error ${r.status}`);
           ($("agentUrl") as HTMLInputElement).value = j.url;
           const slug = (j.name || "agente").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agente";
-          $("agentCmd").textContent = `claude mcp add --transport http fancyfiles-${slug} "${j.url}"`;
+          ($("agentCmd") as HTMLInputElement).value = `claude mcp add --transport http fancyfiles-${slug} "${j.url}"`;
           $("agentOut").hidden = false;
-          aform.reset();
+          ($("agentName") as HTMLInputElement).value = "";
           paintAgents();
         } catch (err) {
           toast((err as Error).message || "No se pudo crear la liga");
