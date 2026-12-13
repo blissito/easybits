@@ -40,7 +40,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.44.2",
-    "@easybits.cloud/html-tailwind-generator": "^0.6.0",
+    "@easybits.cloud/html-tailwind-generator": "^0.6.2",
     "@ghostystudio/computer": "^0.7.14",
     "@ghostystudio/pointer": "^0.8.0",
     "@grapesjs/react": "^2.0.0",

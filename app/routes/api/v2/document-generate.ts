@@ -1,3 +1,4 @@
+import { maiImageFiller } from "~/.server/images/maiFill";
 import type { Route } from "./+types/document-generate";
 import { authenticateRequest, requireAuth } from "~/.server/apiAuth";
 import { db } from "~/.server/db";
@@ -82,6 +83,7 @@ export async function action({ request }: Route.ActionArgs) {
 
       try {
         await generateDocumentParallel({
+          generateImage: maiImageFiller(ctx.user.id),
           prompt: parts,
           logoUrl: resolvedLogoUrl,
           referenceImage: referenceImage || undefined,

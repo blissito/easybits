@@ -1,3 +1,4 @@
+import { maiImageFiller } from "../images/maiFill";
 import { createHash } from "node:crypto";
 import { db } from "../db";
 import type { AuthContext } from "../apiAuth";
@@ -892,6 +893,7 @@ export async function generateDocumentAI(
   let usageTokens = { inputTokens: 0, outputTokens: 0 };
 
   await generateDocumentParallel({
+    generateImage: maiImageFiller(ctx.user.id),
     prompt: opts.prompt,
     logoUrl: resolvedLogoUrl,
     referenceImage: opts.referenceImage,

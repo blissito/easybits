@@ -1,3 +1,4 @@
+import { maiImageFiller } from "~/.server/images/maiFill";
 import type { Route } from "./+types/document-from-cfdi";
 import { authenticateRequest, requireAuth } from "~/.server/apiAuth";
 import { createDocumentFromCFDI } from "~/.server/core/documentOperations";
@@ -119,6 +120,7 @@ ${data.qrUrl ? `Al final incluye el link de verificación SAT: ${data.qrUrl}` : 
 
       try {
         await generateDocumentParallel({
+          generateImage: maiImageFiller(ctx.user.id),
           prompt: fullPrompt,
           pexelsApiKey: process.env.PEXELS_API_KEY,
           model: docModel,

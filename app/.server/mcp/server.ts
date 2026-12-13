@@ -15,6 +15,7 @@
 //    (2) que esté en el toolGroup correcto en toolGroups.ts, (3) que el
 //    cliente tenga el conector configurado.
 // ─────────────────────────────────────────────────────────────────────────────
+import { maiImageFiller } from "../images/maiFill";
 import { engineChoicesFor, getSiteTheme, listSiteSummaries, setSiteEngine, setSiteTheme } from "~/.server/core/siteOperations";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -4001,6 +4002,7 @@ function registerDocTools(server: McpServer) {
         let usageTokens = { inputTokens: 0, outputTokens: 0 };
 
         await generateDocumentParallel({
+          generateImage: maiImageFiller(ctx.user.id),
           prompt: `Transform this content into beautiful document pages:\n\n${sourceContent.substring(0, 15000)}\n\nInstructions: ${aiPrompt}`,
           pexelsApiKey: process.env.PEXELS_API_KEY,
           model: docModel, outlineModel, pageFormat: "letter", skipCover: false,
