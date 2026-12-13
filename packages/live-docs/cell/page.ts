@@ -287,6 +287,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .crumb > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
   @media (max-width:1100px) { .here > span { display:none; } }
   @media (max-width:900px) { .bar .hbtn > span { display:none; } }
+  .agent-note { margin:10px 0 0; font-size:13px; line-height:1.5; color:#4c1d95; background:#fff; border:1px dashed #c4b5fd; border-radius:10px; padding:10px 12px; }
 </style>
 </head>
 <body>

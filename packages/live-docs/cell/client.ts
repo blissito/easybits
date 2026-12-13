@@ -1277,6 +1277,16 @@ async function main() {
       }
     };
     // Conectar un agente: liga MCP de este documento (sólo quien entró verificado). El agente escribe con su nombre.
+    if (!PERSONAL && TICKET.role !== "view") {
+      // Con la liga general sí se edita, pero conectar un agente pide saber quién eres: se explica en vez de esconderlo.
+      const aform = $("agentForm") as HTMLFormElement;
+      aform.hidden = false;
+      aform.querySelector(".invite-row")!.remove();
+      const note = document.createElement("p");
+      note.className = "agent-note";
+      note.textContent = "Para conectar tu agente, entra con la liga personal que te llegó por correo (revisa spam). Si no tienes una, pide a quien te compartió el documento que te invite por correo.";
+      aform.append(note);
+    }
     if (PERSONAL) {
       const aform = $("agentForm") as HTMLFormElement;
       aform.hidden = false;
