@@ -618,6 +618,10 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
   .seats input, .qty input { width:5em; text-align:center; } .seats .muted { width:100%; margin:0; }
   .qty { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:.4em 0 .4em; } .qty label { font-weight:500; } .qty span { color:var(--soft); font-size:14px; }
   .note { background:#ecfdf3; color:#05603a; border-radius:12px; padding:.7em 1em; font-size:14px; margin:0 0 1.2em; }
+  .cta { transition:transform .12s, background .15s, opacity .15s; } .cta:active { transform:scale(.98); }
+  .cta.busy, button.busy { opacity:.75; cursor:progress; }
+  .spin { display:inline-block; width:14px; height:14px; margin-right:8px; vertical-align:-2px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
   .back { display:block; text-align:center; margin-top:18px; color:var(--muted); font-size:13.5px; } .back:hover { color:var(--ink); }
 </style>
 </head>
@@ -627,6 +631,22 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
   <div class="box">${body}</div>
   <a class="back" href="/docs">← Mis documentos</a>
 </div>
+<script>
+// Feedback al clic: el botón se apaga, gira un spinner y dice qué está pasando (Stripe tarda 1-2 s en abrir).
+document.querySelectorAll("form").forEach(function (f) {
+  f.addEventListener("submit", function () {
+    var b = f.querySelector("button");
+    if (!b || b.disabled) return;
+    var a = f.getAttribute("action") || "";
+    var msg = a === "/billing/checkout" ? "Abriendo el pago…" : a === "/billing/portal" ? "Abriendo Stripe…" : a === "/team/invite" ? "Invitando…" : a === "/billing/seats" ? "Cambiando…" : "";
+    setTimeout(function () { b.disabled = true; }, 0);
+    b.classList.add("busy");
+    if (msg && !b.classList.contains("x")) b.innerHTML = '<i class="spin"></i>' + msg;
+  });
+});
+// Si vuelven con «atrás», el botón no se queda congelado.
+window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
+</script>
 </body>
 </html>`;
 }
