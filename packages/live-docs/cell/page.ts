@@ -189,6 +189,9 @@ export function pageHtml(docId: string, assetVersion: string): string {
     font:500 13px Inter, sans-serif; color:var(--ink); cursor:pointer; }
   .who i { width:10px; height:10px; border-radius:50%; background:var(--by); }
   .who.on { border-color:var(--by); box-shadow:0 0 0 1px var(--by); } .who.dim { opacity:.45; }
+  .legend-off { margin-left:auto; display:inline-flex; align-items:center; gap:5px; border:0; background:none; color:var(--muted); font:inherit; font-size:12px; padding:3px 6px; border-radius:6px; cursor:pointer; }
+  .legend-off:hover { background:#f2f3f5; color:var(--ink, #222); }
+  .legend-off svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
   .ok { display:inline-grid; place-items:center; width:15px; height:15px; border-radius:50%; background:#16a34a; margin-left:3px; vertical-align:-2px; }
   .ok svg { width:11px; height:11px; fill:none; stroke:#fff; stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round; }
   .whotip { position:fixed; left:0; top:0; z-index:60; display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line);

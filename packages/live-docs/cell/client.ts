@@ -304,6 +304,13 @@ async function main() {
       legend.append(b);
     }
     if (!count.size) legend.append(Object.assign(document.createElement("span"), { className: "legend-l", textContent: " nadie todavía" }));
+    // Apagar todos los colores desde aquí mismo (el botón de arriba hace lo mismo, pero queda lejos).
+    const off = document.createElement("button");
+    off.className = "legend-off";
+    off.title = "Quitar los colores (se vuelven a prender con «Quién escribió»)";
+    off.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Ocultar colores';
+    off.onclick = () => setHighlight(false);
+    legend.append(off);
   }
   function badge() {
     const v = document.createElement("b");
