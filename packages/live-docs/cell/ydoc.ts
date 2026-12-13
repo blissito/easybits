@@ -6,7 +6,7 @@
 // Cada nodo de primer nivel lleva `id` (lo pone UniqueID en el navegador y aquí al crear): es la llave
 // de `replace`/`delete`/`insert after` de las ops.
 import * as Y from "yjs";
-import { blocksFromMarkdown, imageMd, newId, parseImage, type Block, type BlockType, type Op, type OpFail, type OpsResult } from "../src/blocks";
+import { BLOCK_TYPES, blocksFromMarkdown, imageMd, newId, parseImage, type Block, type BlockType, type Op, type OpFail, type OpsResult } from "../src/blocks";
 
 export const FIELD = "default";
 
@@ -117,6 +117,7 @@ export function blockToY(b: { id?: string; type: BlockType; md: string; status?:
       el.setAttribute("id", id);
       el.setAttribute("src", im.src);
       el.setAttribute("alt", im.alt);
+      if (im.width) el.setAttribute("width", im.width as any);
       return el;
     }
     case "hr": {
@@ -198,7 +199,7 @@ export function yToBlock(el: Y.XmlElement): Block {
     case "horizontalRule":
       return { id, type: "hr", md: "", status: "ok" };
     case "image":
-      return { id, type: "img", md: imageMd(String(el.getAttribute("src") || ""), String(el.getAttribute("alt") || "")), status: "ok" };
+      return { id, type: "img", md: imageMd(String(el.getAttribute("src") || ""), String(el.getAttribute("alt") || ""), Number(el.getAttribute("width")) || null), status: "ok" };
     case "table": {
       const rows = kids.map((r) => r.toArray().filter((c): c is Y.XmlElement => c instanceof Y.XmlElement).map((c) => textOf(c).replace(/\|/g, "\\|").replace(/\n/g, " ")));
       const lines = rows.map((r) => `| ${r.join(" | ")} |`);
@@ -256,7 +257,7 @@ export function applyOpsY(doc: Y.Doc, ops: Op[], origin: unknown): Omit<OpsResul
       if (!op || typeof op !== "object") return void failed.push({ index, reason: "invalid" });
       if (op.op === "insert") {
         const type = (op.block?.type ?? "p") as BlockType;
-        if (!op.block || !["p", "h1", "h2", "h3", "li", "ol", "todo", "quote", "code", "hr", "table"].includes(type))
+        if (!op.block || !(BLOCK_TYPES as readonly string[]).includes(type))
           return void failed.push({ index, reason: "invalid" });
         let at = frag.length;
         if (op.after === null) at = 0;

@@ -52,4 +52,7 @@ test("una imagen en su propia línea es un bloque img (sólo https)", () => {
   assert.deepEqual(parseImage(b[1].md), { alt: "Logo del despacho", src: "https://cdn.ejemplo.mx/logo.png" });
   assert.equal(b[2].type, "p");
   assert.equal(imageMd("https://a.mx/b.png", "Un [raro]\nalt"), "![Un  raro  alt](https://a.mx/b.png)");
+  // El ancho viaja en el markdown (estilo Obsidian) y regresa igual.
+  assert.equal(imageMd("https://a.mx/b.png", "Logo", 395.6), "![Logo|396](https://a.mx/b.png)");
+  assert.deepEqual(parseImage("![Logo|396](https://a.mx/b.png)"), { alt: "Logo", src: "https://a.mx/b.png", width: 396 });
 });

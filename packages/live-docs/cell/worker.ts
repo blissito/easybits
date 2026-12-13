@@ -22,6 +22,7 @@ import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
 import { Docs } from "./doc-do";
 import { docInstance, type Namespace } from "./instances";
 import { pageHtml } from "./page";
+import { landingHtml } from "./landing";
 import { signBody, signTicket, verifyTicket, type Ticket } from "../src/ticket";
 import { accessFor, isAccess, type Access } from "../src/access";
 
@@ -103,7 +104,8 @@ export default {
         },
       });
 
-    if (p === "/" || p === "/health") return new Response("EasyBits · documentos vivos\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (p === "/health") return new Response("ok\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (p === "/") return new Response(landingHtml(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
 
     if (p === "/assets/client.js")
       return new Response(CLIENT_JS, {

@@ -106,7 +106,11 @@ const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"
 const toCsv = (rows: string[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
 
 export function docHtml(title: string, markdown: string) {
-  const body = marked.parse(markdown, { async: false, gfm: true }) as string;
+  // El ancho que el editor guarda como `![texto|400](…)` (estilo Obsidian) pasa a width del <img>.
+  const body = (marked.parse(markdown, { async: false, gfm: true }) as string).replace(
+    /<img([^>]*?) alt="([^"]*?)\|(\d{2,4})"/g,
+    (_m, pre: string, alt: string, w: string) => `<img${pre} alt="${alt}" width="${w}"`,
+  );
   const head = /^\s*#\s/.test(markdown) ? "" : `<h1>${esc(title)}</h1>`;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
   body { font: 11.5pt/1.55 "Helvetica Neue", Arial, sans-serif; color:#111827; }

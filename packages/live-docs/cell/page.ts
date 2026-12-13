@@ -76,8 +76,20 @@ export function pageHtml(docId: string, assetVersion: string): string {
 
   /* Tablas */
   .tableWrapper { overflow-x:auto; margin:1em 0; }
-  .tiptap img { display:block; max-width:100%; height:auto; margin:10px 0 14px; border-radius:8px; border:1px solid var(--line); }
-  .tiptap img.ProseMirror-selectednode { outline:2px solid #2563eb; outline-offset:2px; }
+  .tiptap img { display:block; max-width:100%; height:auto !important; margin:10px 0 14px; border-radius:8px; border:1px solid var(--line); }
+  .tiptap img.ProseMirror-selectednode, .tiptap [data-resize-container].ProseMirror-selectednode img { outline:2px solid #2563eb; outline-offset:2px; }
+  /* Cambiar tamaño: asas tipo píldora a los lados, visibles al pasar el mouse o al seleccionar. */
+  .tiptap [data-resize-container] { max-width:100%; margin:10px 0 14px; }
+  .tiptap [data-resize-container] img { margin:0; }
+  .tiptap [data-resize-wrapper] { position:relative; display:inline-block; max-width:100%; }
+  /* TipTap pone el asa a lo alto de la imagen (top/bottom 0 en línea): es el área de agarre; la píldora va en ::after. */
+  .tiptap [data-resize-handle] { width:16px; cursor:ew-resize; opacity:0; transition:opacity .15s; z-index:2; }
+  .tiptap [data-resize-handle="left"] { left:4px !important; } .tiptap [data-resize-handle="right"] { right:4px !important; }
+  .tiptap [data-resize-handle]::after { content:""; position:absolute; left:5px; top:50%; width:6px; height:40px; max-height:70%; transform:translateY(-50%);
+    background:#fff; border:1px solid rgba(17,24,39,.25); border-radius:99px; box-shadow:0 1px 3px rgba(0,0,0,.18); }
+  .tiptap [data-resize-container]:hover [data-resize-handle], .tiptap [data-resize-container].ProseMirror-selectednode [data-resize-handle],
+  .tiptap [data-resize-state="true"] [data-resize-handle] { opacity:1; }
+  .tiptap [data-resize-state="true"] { user-select:none; }
   .tiptap table { border-collapse:collapse; width:100%; font-size:14.5px; table-layout:fixed; }
   .tiptap th, .tiptap td { border:1px solid var(--line); padding:8px 10px; vertical-align:top; position:relative; }
   .tiptap th { background:#f7f8fa; font-weight:700; text-align:left; }

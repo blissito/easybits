@@ -217,7 +217,12 @@ async function main() {
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
       // Imágenes como bloque propio; sólo ligas https (las sube EasyBits a Archivos, nunca base64 en el documento).
-      ImageExt.configure({ inline: false, allowBase64: false }),
+      // Cambiar tamaño como en Notion/BlockNote: asas a los lados, proporción fija; se guarda el ancho.
+      ImageExt.configure({
+        inline: false,
+        allowBase64: false,
+        resize: canEdit ? { enabled: true, directions: ["left", "right"], minWidth: 80, minHeight: 40, alwaysPreserveAspectRatio: true } : false,
+      }),
       Placeholder.configure({ placeholder: "Escribe algo… (# título, - lista, [] pendiente, | tabla)" }),
       Pending,
       UniqueID.configure({

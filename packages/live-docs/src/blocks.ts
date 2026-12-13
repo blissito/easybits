@@ -6,13 +6,19 @@
 
 export const BLOCK_TYPES = ["p", "h1", "h2", "h3", "li", "ol", "todo", "quote", "code", "hr", "table", "img"] as const;
 
-/** `![texto alterno](https://…)` en una línea sola: un bloque de imagen. */
+/**
+ * `![texto alterno](https://…)` en una línea sola: un bloque de imagen. El ancho en píxeles va como en
+ * Obsidian, `![texto|400](https://…)`, para que no se pierda al pasar por markdown (agentes, API, exportar).
+ */
 export const IMAGE_MD = /^!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)$/;
-export function parseImage(md: string): { alt: string; src: string } | null {
+export function parseImage(md: string): { alt: string; src: string; width?: number } | null {
   const m = md.trim().match(IMAGE_MD);
-  return m ? { alt: m[1], src: m[2] } : null;
+  if (!m) return null;
+  const w = m[1].match(/^(.*?)\|(\d{2,4})$/);
+  return w ? { alt: w[1].trim(), src: m[2], width: Number(w[2]) } : { alt: m[1], src: m[2] };
 }
-export const imageMd = (src: string, alt = "") => `![${alt.replace(/[\[\]\n]/g, " ").trim()}](${src})`;
+export const imageMd = (src: string, alt = "", width?: number | null) =>
+  `![${alt.replace(/[\[\]\n|]/g, " ").trim()}${width && width > 0 ? `|${Math.round(width)}` : ""}](${src})`;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export interface Block {

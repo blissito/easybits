@@ -48,3 +48,11 @@ describe("imageTypeOf", () => {
     expect(imageTypeOf(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull();
   });
 });
+
+describe("docHtml image width", () => {
+  it("turns the stored width into the img width", async () => {
+    const { docHtml } = await import("~/.server/core/liveDocExport");
+    const html = docHtml("T", "![logo|395](https://cdn.example/x.png)");
+    expect(html).toMatch(/<img[^>]*alt="logo" width="395"/);
+  });
+});
