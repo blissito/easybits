@@ -40,6 +40,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!op && request.method === "PATCH") return Response.json(await docs.edit(id, body));
   if (!op && request.method === "DELETE") return Response.json(await docs.delete(id));
   if (op === "share" && request.method === "POST") return Response.json(await docs.share(id, body));
+  if (op === "open" && request.method === "POST") return Response.json(await docs.open(id));
   if (op === "export" && request.method === "POST") return Response.json(await docs.export(id, body));
   if (op === "alarms" && !alarmId && request.method === "POST") return Response.json(await docs.schedule(id, body), { status: 201 });
   if (op === "alarms" && alarmId && request.method === "DELETE") return Response.json(await docs.unschedule(id, alarmId));

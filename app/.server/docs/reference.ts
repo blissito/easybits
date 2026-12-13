@@ -304,7 +304,7 @@ easybits live share Contrato --to juan@ejemplo.mx --name "Juan Pérez"   # invit
 easybits live share Contrato --access invited               # sólo entran personas invitadas (cierra las ligas anónimas, incluso las ya repartidas)
 easybits live export Contrato --format pdf                  # también docx (Word), xlsx (Excel, una hoja por tabla), csv
 easybits live history Contrato                              # quién cambió qué y cuándo; --evidence = bitácora completa con hashes (JSON)
-easybits live open Precios                                  # lo abre en el navegador
+easybits live open Precios                                  # lo abre con tu liga (no cambia el acceso)
 easybits live schedule Precios --block <id> --url https://open.er-api.com/v6/latest/USD --template "Dólar: {{rates.MXN}}" --every 60
 easybits live alarms Precios                                # --rm <alarm-id> para borrar una
 easybits live rm Precios --yes

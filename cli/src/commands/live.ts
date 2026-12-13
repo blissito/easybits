@@ -66,7 +66,7 @@ export const live: Command = {
       ],
       async run(ctx) {
         const doc = await api<LiveDoc & { share: Share | null }>(ctx, "POST", "/live-docs", { title: str(ctx, "title"), markdown: markdownFrom(ctx), access: str(ctx, "access") });
-        if (bool(ctx, "open") && doc.share) openUrl(doc.share.url);
+        if (bool(ctx, "open")) openUrl((await api<Share>(ctx, "POST", `/live-docs/${doc.id}/open`, {})).url);
         emit(ctx, doc, () => {
           console.log(t(`Created «${doc.title}» (${doc.id})`, `Creado «${doc.title}» (${doc.id})`));
           console.log(doc.share ? doc.share.url : t(`Only invited people get in: easybits live share ${doc.id} --to <email>`, `Sólo entran personas invitadas: easybits live share ${doc.id} --to <correo>`));
@@ -204,12 +204,13 @@ export const live: Command = {
       },
     },
     open: {
-      summary: "Open a live document in the browser (edit link)",
+      summary: "Open a live document in the browser with your own link (does not change who can get in)",
       usage: "easybits live open <id|title>",
       examples: ["easybits live open Prices"],
       async run(ctx) {
         const id = need(ctx, 0, "id|title", this.usage);
-        const s = await api<Share>(ctx, "POST", `/live-docs/${ref(id)}/share`, { role: "edit" });
+        // Liga personal del dueño: entra verificado y no abre el documento a ligas anónimas.
+        const s = await api<Share>(ctx, "POST", `/live-docs/${ref(id)}/open`, {});
         openUrl(s.url);
         emit(ctx, s, () => console.log(s.url));
       },

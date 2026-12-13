@@ -513,7 +513,7 @@ export const HELP_ES: Record<string, string> = {
     "Bitácora completa con cadena de hashes, IP y navegador de cada cambio (JSON, para guardar como evidencia)",
   "Read-only link": "Liga de sólo lectura",
   "Days until it expires (default 30, max 365)": "Días hasta que vence (default 30, máx. 365)",
-  "Open a live document in the browser (edit link)": "Abre un documento vivo en el navegador (liga para editar)",
+  "Open a live document in the browser with your own link (does not change who can get in)": "Abre un documento vivo en el navegador con tu propia liga (no cambia quién puede entrar)",
   "Make a block update itself: fetch a URL every N minutes and write the result into it": "Haz que un bloque se actualice solo: trae una URL cada N minutos y escribe el resultado en él",
   "Block to update (see live get --blocks)": "Bloque que se actualiza (ver live get --blocks)",
   "https URL returning JSON or text": "URL https que regresa JSON o texto",

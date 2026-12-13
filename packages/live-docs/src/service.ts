@@ -29,6 +29,8 @@ export interface LiveDocsAdapter {
   client: LiveDocsClient;
   /** Nombre que firma los cambios de esta cuenta (lo ven los demás en el documento). */
   author(): string;
+  /** Correo verificado del dueño de la cuenta: `open` le da su propia liga personal (no anónima). */
+  ownerEmail?(): string | undefined;
   /** Documentos de la cuenta. */
   list(): Promise<LiveDocRecord[]>;
   /** Busca por id o título SÓLO entre los de la cuenta. `null` si no es suyo o no existe. */
@@ -129,6 +131,17 @@ export function createLiveDocsService(a: LiveDocsAdapter) {
         return { ...(await a.client.shareLink(d.docId, input)), access };
       }
       return invite(d, { to: input.to, name: input.name, role: input.role, days: input.days, from: a.author() });
+    },
+
+    /**
+     * Abrir el documento como su dueño: liga personal a su nombre (cuenta como verificado y NO cambia el
+     * acceso general). Pedir una liga anónima para uno mismo abriría el documento a cualquiera con ella.
+     */
+    async open(ref: string) {
+      const d = await owned(ref);
+      const email = a.ownerEmail?.();
+      if (!email) throw new Error("Sin correo de la cuenta: comparte con `share` para obtener una liga");
+      return { ...pub(d), ...(await a.client.shareLink(d.docId, { email, name: a.author(), role: "edit" })) };
     },
 
     /** El documento como archivo: pdf, docx (Word), xlsx (Excel, una hoja por tabla) o csv (las tablas). */

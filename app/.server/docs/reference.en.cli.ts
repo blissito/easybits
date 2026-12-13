@@ -175,7 +175,7 @@ easybits live share Contract --to juan@example.com --name "Juan Pérez"   # pers
 easybits live share Contract --access invited               # only invited people get in (closes anonymous links, even ones already shared)
 easybits live export Contract --format pdf                  # also docx (Word), xlsx (Excel, one sheet per table), csv
 easybits live history Contract                              # who changed what and when; --evidence = full hash-chained log (JSON)
-easybits live open Prices                                   # opens it in the browser
+easybits live open Prices                                   # opens it with your own link (access unchanged)
 easybits live schedule Prices --block <id> --url https://open.er-api.com/v6/latest/USD --template "USD: {{rates.MXN}}" --every 60
 easybits live alarms Prices                                 # --rm <alarm-id> to delete one
 easybits live rm Prices --yes

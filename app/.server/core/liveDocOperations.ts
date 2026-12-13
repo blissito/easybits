@@ -43,6 +43,7 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
   const service = createLiveDocsService({
     client: liveDocsClient(),
     author: () => (ctx.user as any).displayName || String(ctx.user.email || "").split("@")[0] || "EasyBits",
+    ownerEmail: () => ctx.user.email || undefined,
     list: async () => (await db.liveDoc.findMany({ where: { ownerId }, orderBy: { updatedAt: "desc" }, take: 500 })).map(record),
     find: async (ref) => {
       const byId = /^[a-f0-9]{24}$/i.test(ref) ? await db.liveDoc.findFirst({ where: { id: ref, ownerId } }) : null;
@@ -86,9 +87,10 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
     create: scoped("WRITE", service.create),
     get: scoped("READ", service.get),
     edit: scoped("WRITE", service.edit),
-    // Invitar manda un correo a nombre de la cuenta: pide WRITE; una liga simple, READ.
-    share: (ref: string, input: { role?: "edit" | "view"; days?: number; to?: string; name?: string; access?: "invited" | "view" | "edit" } = {}) =>
-      scoped(input.to || input.access ? "WRITE" : "READ", service.share)(ref, input),
+    // Compartir pide WRITE: invitar manda correo a nombre de la cuenta y una liga anónima puede abrir el
+    // acceso general del documento. Abrirlo uno mismo (liga personal, sin cambiar el acceso) basta con READ.
+    share: scoped("WRITE", service.share),
+    open: scoped("READ", service.open),
     history: scoped("READ", service.history),
     export: scoped("WRITE", service.export),
     /** Los bytes, para descargar directo (REST): no se guarda copia. */

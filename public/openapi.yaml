@@ -2513,7 +2513,7 @@ paths:
   /api/v2/live-docs/{id}/{op}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
-      - { name: op, in: path, required: true, schema: { type: string, enum: [share, alarms, history, export] } }
+      - { name: op, in: path, required: true, schema: { type: string, enum: [share, open, alarms, history, export] } }
     get:
       tags: [LiveDocs]
       operationId: listLiveDocAlarms

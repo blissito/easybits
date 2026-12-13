@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs Node 22+ (npx is enough), network access to https://www.easybits.cloud and an EasyBits API key
 metadata:
   author: easybits
-  version: "1.40"
+  version: "1.41"
 ---
 
 # Use the EasyBits CLI
@@ -206,7 +206,7 @@ easybits crons rm <id|name> --yes --json
 Rules (5 fields in `--tz`, every 5 min at most, `--at`/`--in` one-offs, `--run` boxes, secrets by NAME, plan limits): see `easybits-crons`. Learn a result with `crons wait` or `--notify inbox:<name>`.
 
 ## Live documents (people and agents editing at once, self-updating)
-`easybits live create --title T --file x.md --json` → `share.url` (whoever opens it edits) · `easybits live get <doc> --json` (blocks with ids; read before editing, people may have changed it) · `easybits live edit <doc> --append <md>` or `--block <id> --md <text>` (edit by id: never clobber what someone is typing) · `easybits live share <doc> [--view]` · `easybits live share <doc> --to <email> --name <name>` (personal invite by email: the link is NOT printed, what that person writes is recorded as theirs, verified — use it for contracts and forms clients fill) · `easybits live share <doc> --access invited|view|edit` (general access for anonymous links; `invited` closes them all, invites keep working; create contracts with `live create --access invited`) · `easybits live export <doc> --format pdf|docx|xlsx|csv [--out <path>]` (xlsx = one sheet per table; csv = the tables) · `easybits live history <doc> [--evidence]` (who changed what and when; `--evidence` = hash-chained log as JSON) · `easybits live schedule <doc> --block <id> --url <https> --template "{{json.path}}" --every <min>` (the block updates itself) · `easybits live alarms <doc> [--rm <id>]` · `easybits live open <doc>` · `easybits live ls` · `easybits live rm <doc> --yes`.
+`easybits live create --title T --file x.md --json` → `share.url` (whoever opens it edits) · `easybits live get <doc> --json` (blocks with ids; read before editing, people may have changed it) · `easybits live edit <doc> --append <md>` or `--block <id> --md <text>` (edit by id: never clobber what someone is typing) · `easybits live share <doc> [--view]` · `easybits live share <doc> --to <email> --name <name>` (personal invite by email: the link is NOT printed, what that person writes is recorded as theirs, verified — use it for contracts and forms clients fill) · `easybits live share <doc> --access invited|view|edit` (general access for anonymous links; `invited` closes them all, invites keep working; create contracts with `live create --access invited`) · `easybits live export <doc> --format pdf|docx|xlsx|csv [--out <path>]` (xlsx = one sheet per table; csv = the tables) · `easybits live history <doc> [--evidence]` (who changed what and when; `--evidence` = hash-chained log as JSON) · `easybits live schedule <doc> --block <id> --url <https> --template "{{json.path}}" --every <min>` (the block updates itself) · `easybits live alarms <doc> [--rm <id>]` · `easybits live open <doc>` (your own verified link; never opens the doc to anonymous links) · `easybits live ls` · `easybits live rm <doc> --yes`.
 
 ## Event inboxes (a webhook that reaches your terminal)
 
