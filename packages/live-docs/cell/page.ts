@@ -321,11 +321,8 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
     <div class="invite-h"><span class="bot"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></span><div><b>Conectar un agente</b><small>Una liga MCP sólo para este documento: el agente lee y escribe aquí con su nombre, en vivo. Pégala en Claude, Cursor o tu agente.</small></div></div>
     <div class="invite-row"><input id="agentName" placeholder="Nombre del agente (p. ej. Claude)" maxlength="60"><button class="btn primary" id="agentBtn">Crear liga</button></div>
     <div class="agent-out" id="agentOut" hidden>
-      <small>Liga MCP</small>
       <div class="agent-url"><input id="agentUrl" readonly><button type="button" class="icon cp" id="agentCopy" title="Copiar liga"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button></div>
-      <small>Claude Code</small>
-      <div class="agent-url"><input id="agentCmd" readonly><button type="button" class="icon cp" id="agentCmdCopy" title="Copiar comando"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button></div>
-      <small>En Claude.ai: Ajustes → Conectores → Agregar conector personalizado → pega la liga.</small>
+      <small>Pégala en tu agente como conector MCP (en Claude: Ajustes → Conectores → Agregar conector personalizado).</small>
     </div>
     <div class="invitees" id="agents" hidden></div>
   </form>

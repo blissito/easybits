@@ -1208,7 +1208,6 @@ async function main() {
         };
       };
       copyBtn("agentCopy", "agentUrl", "Liga");
-      copyBtn("agentCmdCopy", "agentCmd", "Comando");
       aform.onsubmit = async (e) => {
         e.preventDefault();
         const btn = $("agentBtn") as HTMLButtonElement;
@@ -1218,8 +1217,6 @@ async function main() {
           const j = (await r.json().catch(() => ({}))) as { url?: string; name?: string; error?: string };
           if (!r.ok || !j.url) throw new Error(j.error || `Error ${r.status}`);
           ($("agentUrl") as HTMLInputElement).value = j.url;
-          const slug = (j.name || "agente").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agente";
-          ($("agentCmd") as HTMLInputElement).value = `claude mcp add --transport http fancyfiles-${slug} "${j.url}"`;
           $("agentOut").hidden = false;
           ($("agentName") as HTMLInputElement).value = "";
           paintAgents();
