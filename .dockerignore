@@ -9,6 +9,8 @@ packages
 !packages/sdk/package.json
 !packages/eve-sandbox/package.json
 !packages/eve-world/package.json
+# La app importa el núcleo de documentos vivos (cliente, servicio, tools) desde su fuente.
+!packages/live-docs/src
 cli
 services
 test
