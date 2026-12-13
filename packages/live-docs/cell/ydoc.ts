@@ -302,3 +302,42 @@ export function seedDoc(doc: Y.Doc, title: string, input: { markdown?: string; b
     doc.getXmlFragment(FIELD).insert(0, els);
   }, "seed");
 }
+
+// ── Escribir como en un chat: el texto de un bloque aparece por pedazos ───────
+
+export type { Delta };
+const TYPABLE = new Set(["p", "h1", "h2", "h3", "quote"]);
+/** Un bloque cuyo texto se puede «teclear» (una sola línea en párrafo, título o cita). */
+export const typable = (type: string, md: string) => TYPABLE.has(type) && !md.includes("\n");
+
+/** El Y.XmlText de un bloque de texto simple (párrafo, título o cita), o null si es otra cosa. */
+export function blockText(doc: Y.Doc, id: string): Y.XmlText | null {
+  const frag = doc.getXmlFragment(FIELD);
+  const i = indexOf(frag, id);
+  if (i < 0) return null;
+  let el = frag.get(i) as Y.XmlElement | Y.XmlText;
+  if (el instanceof Y.XmlElement && el.nodeName === "blockquote") el = el.get(0) as Y.XmlElement;
+  if (!(el instanceof Y.XmlElement) || !["paragraph", "heading"].includes(el.nodeName) || el.length !== 1) return null;
+  const t = el.get(0);
+  return t instanceof Y.XmlText ? t : null;
+}
+
+/** Los pedazos de un delta a partir del carácter `from`, de `size` letras cada uno (cortando en palabras). */
+export function deltaChunks(delta: Delta, from: number, size: number): Delta {
+  const out: Delta = [];
+  let pos = 0;
+  for (const d of delta) {
+    const s = d.insert;
+    const start = Math.max(0, from - pos);
+    pos += s.length;
+    for (let i = start; i < s.length; ) {
+      let j = Math.min(s.length, i + size);
+      // Corta después de un espacio si hay uno cerca: se ve escribir por palabras, no a la mitad de una.
+      const sp = s.lastIndexOf(" ", j);
+      if (j < s.length && sp > i) j = sp + 1;
+      out.push({ insert: s.slice(i, j), ...(d.attributes ? { attributes: d.attributes } : {}) });
+      i = j;
+    }
+  }
+  return out;
+}

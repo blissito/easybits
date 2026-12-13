@@ -32,7 +32,7 @@ export interface AgentMcpDeps {
 export async function handleAgentMcp(req: Request, t: Ticket, deps: AgentMcpDeps): Promise<Response> {
   const doc = t.doc;
   const name = t.name || "Agente";
-  const client = createLiveDocsClient({ baseUrl: deps.origin, secret: deps.secret, fetch: ((u: string, init?: RequestInit) => deps.self(new Request(u, init))) as typeof fetch });
+  const client = createLiveDocsClient({ baseUrl: deps.origin, secret: deps.secret, timeoutMs: 90_000, fetch: ((u: string, init?: RequestInit) => deps.self(new Request(u, init))) as typeof fetch });
   const rec = { id: doc, docId: doc, title: deps.title };
   const service = createLiveDocsService({
     client,

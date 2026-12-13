@@ -43,10 +43,10 @@ import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
-import type { Block, Op } from "../src/blocks";
+import { newId, type Block, type Op, type OpFail } from "../src/blocks";
 import { signBody } from "../src/ticket";
 import { effectiveRole, isAccess, type Access } from "../src/access";
-import { applyOpsY, docBlocks, docMarkdown, FIELD, seedDoc } from "./ydoc";
+import { applyOpsY, blockText, deltaChunks, docBlocks, docMarkdown, FIELD, inlineToDelta, seedDoc, typable, yToBlock } from "./ydoc";
 import { b64, canUseClient, chainHash, deletedRanges, groupRevisions, HASH_RULE, isVerified, newClients, replay, sha256Hex, textDelta, type EditRow, type Via, type Who } from "./ledger";
 
 type Env = HasState & {
@@ -325,10 +325,85 @@ export class Docs extends DurableObject<Env> {
     }, 8000);
   }
 
-  private serverEdit<T>(id: string, who: Who, fn: (doc: Y.Doc) => T): T {
+  /**
+   * Las ops de un agente, una por una, y el texto de cada párrafo, título o cita aparece por palabras (como la
+   * respuesta de un chat) con su caret y su etiqueta encima. Todo con UN clientID: queda a su nombre en el historial.
+   * Reemplazar un bloque sólo reescribe desde donde cambia. Lo demás (listas, tablas, imágenes, borrar) entra de golpe.
+   */
+  private async typeOps(id: string, who: Who, ops: Op[], title?: string) {
+    const room = this.room(id);
+    let cid = 0;
+    while (!cid || room.clients.has(cid)) cid = Math.floor(Math.random() * 2 ** 31);
+    const edit = <T>(fn: (d: Y.Doc) => T) => {
+      const out = this.serverEdit(id, who, fn, cid);
+      this.lastEditClient = cid;
+      return out;
+    };
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const res = { applied: 0, failed: [] as OpFail[], changed: [] as string[] };
+    if (typeof title === "string" && title.trim()) edit((d) => d.getMap("meta").set("title", title.trim().slice(0, 200)));
+    for (let index = 0; index < ops.length; index++) {
+      const op = ops[index];
+      let target: string | null = null;
+      let from = 0;
+      let md = "";
+      if (op?.op === "insert" && typable(op.block?.type ?? "p", op.block?.md ?? "") && op.block?.md) {
+        md = op.block.md;
+        const blockId = op.block.id && /^[\w-]{1,40}$/.test(op.block.id) ? op.block.id : newId();
+        const r = edit((d) => applyOpsY(d, [{ ...op, block: { ...op.block!, id: blockId, md: "" } }], "agent"));
+        if (r.failed.length) {
+          res.failed.push(...r.failed.map((f) => ({ ...f, index })));
+          continue;
+        }
+        target = r.changed[0];
+      } else if (op?.op === "replace" && typeof op.md === "string" && op.status === undefined && op.checked === undefined) {
+        const el = room.doc.getXmlFragment(FIELD).toArray().find((n) => n instanceof Y.XmlElement && n.getAttribute("id") === op.id) as Y.XmlElement | undefined;
+        const cur = el ? yToBlock(el) : null;
+        const t = blockText(room.doc, op.id);
+        if (cur && t && (op.type === undefined || op.type === cur.type) && typable(cur.type, op.md)) {
+          md = op.md;
+          // Desde dónde cambia: lo igual (texto y formato) se queda; lo demás se borra y se vuelve a escribir.
+          const next = inlineToDelta(md);
+          const oldDelta = t.toDelta() as { insert: string; attributes?: object }[];
+          const flat = (dl: { insert: string; attributes?: object }[]) => dl.flatMap((x) => [...x.insert].map((ch) => ch + JSON.stringify(x.attributes ?? {})));
+          const a = flat(oldDelta);
+          const b = flat(next);
+          while (from < a.length && from < b.length && a[from] === b[from]) from++;
+          const len = t.length;
+          if (from < len) edit((d) => blockText(d, op.id)!.delete(from, len - from));
+          target = op.id;
+        }
+      }
+      if (!target) {
+        const r = edit((d) => applyOpsY(d, [op], "agent"));
+        res.applied += r.applied;
+        res.changed.push(...r.changed);
+        res.failed.push(...r.failed.map((f) => ({ ...f, index })));
+        continue;
+      }
+      // Por palabras, ~35 ms cada pedazo; un párrafo largo acelera para no pasar de ~3 s.
+      const delta = inlineToDelta(md);
+      const total = delta.reduce((n, x) => n + x.insert.length, 0) - from;
+      const size = Math.max(4, Math.ceil(total / 85));
+      let pos = from;
+      this.showAgent(id, who.name, target);
+      for (const piece of deltaChunks(delta, from, size)) {
+        const at = pos;
+        edit((d) => blockText(d, target!)?.insert(at, piece.insert, (piece.attributes as Record<string, unknown>) ?? {}));
+        pos += piece.insert.length;
+        await sleep(35);
+      }
+      res.applied++;
+      res.changed.push(target);
+    }
+    return res;
+  }
+
+  private serverEdit<T>(id: string, who: Who, fn: (doc: Y.Doc) => T, clientID?: number): T {
     const room = this.room(id);
     const tmp = new Y.Doc({ gc: false });
-    while (room.clients.has(tmp.clientID)) tmp.clientID = Math.floor(Math.random() * 2 ** 31);
+    if (clientID) tmp.clientID = clientID;
+    else while (room.clients.has(tmp.clientID)) tmp.clientID = Math.floor(Math.random() * 2 ** 31);
     Y.applyUpdate(tmp, Y.encodeStateAsUpdate(room.doc));
     const out: Uint8Array[] = [];
     tmp.on("update", (u: Uint8Array) => out.push(u));
@@ -762,10 +837,15 @@ export class Docs extends DurableObject<Env> {
       const body = (await req.json()) as { ops?: Op[]; baseRev?: number; title?: string };
       if (typeof body.baseRev === "number" && body.baseRev !== h.rev) return json({ error: "stale", rev: h.rev }, 409);
       const ops = Array.isArray(body.ops) ? body.ops.slice(0, 200) : [];
-      const r = this.serverEdit(id, who, (d) => {
-        if (typeof body.title === "string" && body.title.trim()) d.getMap("meta").set("title", body.title.trim().slice(0, 200));
-        return ops.length ? applyOpsY(d, ops, "agent") : { applied: 0, failed: [], changed: [] };
-      });
+      // Un agente con gente mirando escribe como en un chat (por palabras, con su etiqueta); sin nadie, de golpe.
+      const watching = (this.rooms.get(id)?.conns.size ?? 0) > 0;
+      const r =
+        who.via === "agent" && watching && ops.length
+          ? await this.typeOps(id, who, ops, body.title)
+          : this.serverEdit(id, who, (d) => {
+              if (typeof body.title === "string" && body.title.trim()) d.getMap("meta").set("title", body.title.trim().slice(0, 200));
+              return ops.length ? applyOpsY(d, ops, "agent") : { applied: 0, failed: [], changed: [] };
+            });
       if (who.via === "agent" && r.changed.length) this.showAgent(id, who.name, r.changed[r.changed.length - 1]);
       this.maybeUnload(id);
       return json({ rev: this.head(id)!.rev, ...r }, r.applied || !ops.length ? 200 : 422);
