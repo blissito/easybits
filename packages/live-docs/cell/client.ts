@@ -1145,6 +1145,74 @@ async function main() {
         btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg>Invitar';
       }
     };
+    // Conectar un agente: liga MCP de este documento (sólo quien entró verificado). El agente escribe con su nombre.
+    if (PERSONAL) {
+      const aform = $("agentForm") as HTMLFormElement;
+      aform.hidden = false;
+      const api = (path = "", init: RequestInit = {}) =>
+        fetch(`/api/docs/${encodeURIComponent(DOC)}/agents${path}`, { ...init, headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" } });
+      async function paintAgents() {
+        const r = await api().catch(() => null);
+        if (!r?.ok) return;
+        const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number }[] };
+        const box = $("agents");
+        box.hidden = !items.length;
+        box.innerHTML = "";
+        for (const g of items) {
+          const row = document.createElement("div");
+          row.className = "inv";
+          const av = document.createElement("span");
+          av.className = "inv-av";
+          paintAvatar(av, { name: g.name, color: colorFor(g.name) });
+          const b = document.createElement("span");
+          b.className = "inv-b";
+          const nm = document.createElement("b");
+          nm.textContent = g.name;
+          const sm = document.createElement("small");
+          sm.textContent = `Agente conectado · ${ago(g.createdAt)}`;
+          b.append(nm, sm);
+          const rev = document.createElement("button");
+          rev.type = "button";
+          rev.className = "agents-rev";
+          rev.textContent = "Desconectar";
+          rev.onclick = async () => {
+            rev.disabled = true;
+            await api(`/${encodeURIComponent(g.jti)}`, { method: "DELETE" }).catch(() => null);
+            toast(`${g.name} ya no puede entrar`);
+            $("agentOut").hidden = true;
+            paintAgents();
+          };
+          row.append(av, b, rev);
+          box.append(row);
+        }
+      }
+      $("share").addEventListener("click", () => paintAgents());
+      $("copy").addEventListener("click", () => paintAgents());
+      $("agentCopy").onclick = async () => {
+        await navigator.clipboard.writeText(($("agentUrl") as HTMLInputElement).value).catch(() => {});
+        toast("Liga copiada: pégala en tu agente");
+      };
+      aform.onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = $("agentBtn") as HTMLButtonElement;
+        btn.disabled = true;
+        try {
+          const r = await api("", { method: "POST", body: JSON.stringify({ name: ($("agentName") as HTMLInputElement).value.trim() }) });
+          const j = (await r.json().catch(() => ({}))) as { url?: string; name?: string; error?: string };
+          if (!r.ok || !j.url) throw new Error(j.error || `Error ${r.status}`);
+          ($("agentUrl") as HTMLInputElement).value = j.url;
+          const slug = (j.name || "agente").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agente";
+          $("agentCmd").textContent = `claude mcp add --transport http fancyfiles-${slug} "${j.url}"`;
+          $("agentOut").hidden = false;
+          aform.reset();
+          paintAgents();
+        } catch (err) {
+          toast((err as Error).message || "No se pudo crear la liga");
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
   } else $("ro").hidden = false;
 
   paintMeta();

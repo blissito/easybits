@@ -155,6 +155,15 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .invite-row { display:flex; gap:6px; min-width:0; }
   .modal .invite-row input { width:100%; min-width:0; flex:1 1 0; font:14px Inter, sans-serif; padding:8px 10px; border:1px solid #cfe9d6; border-radius:8px; background:#fff; }
   .modal .invite-row input[type=email] { flex-grow:1.5; } .invite-row .btn { flex:none; }
+  .modal form.agent { display:grid; gap:8px; width:auto; background:#f5f3ff; border:1px solid #ddd6fe; border-radius:12px; padding:12px; }
+  .agent .invite-h { color:#3b0764; } .agent .invite-h small { color:#5b21b6; }
+  .agent .bot { flex:none; width:22px; height:22px; color:#6d28d9; margin-top:1px; } .agent .bot svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .modal .agent .invite-row input { border-color:#ddd6fe; }
+  .agent-out { display:grid; gap:6px; } .agent-out small { font-size:12px; color:#5b21b6; line-height:1.45; }
+  .agent-url { display:flex; gap:6px; } .modal .agent-url input { flex:1; min-width:0; font:12.5px ui-monospace, monospace; padding:8px 10px; border:1px solid #ddd6fe; border-radius:8px; background:#fff; }
+  .agent-out code { font:11.5px ui-monospace, monospace; background:#fff; border:1px solid #ddd6fe; border-radius:6px; padding:1px 5px; word-break:break-all; }
+  .agents-rev { border:0; background:transparent; color:#b91c1c; font:600 12.5px Inter, sans-serif; cursor:pointer; padding:4px 6px; border-radius:6px; } .agents-rev:hover { background:#fee2e2; }
+  .agent .invitees { border-top-color:#ddd6fe; }
   .invite-msg { font-size:12.5px; color:#15803d; } .invite-msg:empty { display:none; } .invite-msg.err { color:#dc2626; }
   .invitees { display:grid; gap:2px; border-top:1px solid #cfe9d6; padding-top:8px; margin-top:2px; max-height:190px; overflow:auto; }
   .inv { display:flex; align-items:center; gap:9px; padding:5px 4px; border-radius:8px; }
@@ -304,6 +313,16 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
     <div class="invite-row"><input id="inviteName" placeholder="Nombre" maxlength="80"><input id="inviteEmail" type="email" placeholder="correo@ejemplo.com" required><button class="btn primary" id="inviteBtn"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg>Invitar</button></div>
     <small class="invite-msg" id="inviteMsg"></small>
     <div class="invitees" id="invitees" hidden></div>
+  </form>
+  <form class="agent" id="agentForm" hidden>
+    <div class="invite-h"><span class="bot"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></span><div><b>Conectar un agente</b><small>Una liga MCP sólo para este documento: el agente lee y escribe aquí con su nombre, en vivo. Pégala en Claude, Cursor o tu agente.</small></div></div>
+    <div class="invite-row"><input id="agentName" placeholder="Nombre del agente (p. ej. Claude)" maxlength="60"><button class="btn primary" id="agentBtn">Crear liga</button></div>
+    <div class="agent-out" id="agentOut" hidden>
+      <div class="agent-url"><input id="agentUrl" readonly><button type="button" class="btn" id="agentCopy">Copiar</button></div>
+      <small>Claude Code: <code id="agentCmd"></code></small>
+      <small>Claude.ai: Ajustes → Conectores → Agregar conector personalizado → pega la liga.</small>
+    </div>
+    <div class="invitees" id="agents" hidden></div>
   </form>
   <div class="access">
     <h3>Acceso general</h3>

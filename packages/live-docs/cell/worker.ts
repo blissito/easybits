@@ -15,6 +15,8 @@
  *   GET    /api/docs/:id/history        edit    → revisiones · /compare?from=&to= · /evidence (bitácora)
  *   GET    /api/docs/:id/ws?t=          edit/view (WebSocket: presencia, cursores, edición)
  *   GET    /d/:id?t=                    el editor (HTML) · /assets/client.js su código
+ *   GET/POST /api/docs/:id/agents      verificado → ligas MCP de agentes · DELETE /agents/:jti la revoca
+ *   POST   /mcp/<ticket> | /mcp        MCP (Streamable HTTP) de UN documento para un agente (Bearer o en la ruta)
  */
 import { normalizeBlock, newId, type Block } from "../src/blocks";
 // El editor del navegador (TipTap + Yjs), empaquetado por build.mjs.
@@ -26,7 +28,8 @@ import { docsHtml, landingHtml } from "./landing";
 import { privacyHtml, termsHtml } from "./legal";
 import { cookie, finishGoogle, publicOrigin, SESSION_COOKIE, startGoogle, type GoogleEnv } from "./google";
 
-import { signBody, signTicket, verifySession, verifyTicket, type Session, type Ticket } from "../src/ticket";
+import { signBody, signTicket, ticketDoc, verifySession, verifyTicket, type Session, type Ticket } from "../src/ticket";
+import { handleAgentMcp } from "./mcp";
 import { accessFor, isAccess, type Access } from "../src/access";
 
 export { Docs };
@@ -137,7 +140,7 @@ const NO_ACCESS_PAGE = `<!doctype html><html lang="es"><meta charset="utf-8"><me
 <div style="font-size:34px">🔒</div><h1 style="font-size:20px;margin:8px 0">Este documento es sólo para personas invitadas</h1>
 <p style="color:#6b7280;margin:0">La liga que abriste ya no da acceso. Pídele a quien te la mandó que te invite por correo.</p></div></body></html>`;
 
-export default {
+const app = {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
@@ -148,7 +151,8 @@ export default {
         headers: {
           "access-control-allow-origin": "*",
           "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
-          "access-control-allow-headers": "authorization, content-type",
+          "access-control-allow-headers": "authorization, content-type, mcp-protocol-version, mcp-session-id, last-event-id",
+          "access-control-expose-headers": "mcp-session-id",
         },
       });
 
@@ -216,11 +220,33 @@ export default {
         headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" },
       });
 
+    // MCP de un documento para un agente: la liga trae el ticket en la ruta (para clientes que sólo aceptan
+    // una URL, como los conectores de Claude) o en `Authorization: Bearer`. Se revisa contra las ligas vivas
+    // del documento en cada llamada, así revocarla corta al agente al instante.
+    let m = p.match(/^\/mcp(?:\/([\w.-]+))?\/?$/);
+    if (m) {
+      const token = m[1] || tokenOf(req, url);
+      const doc = ticketDoc(token);
+      const t = doc ? await verifyTicket(env.SECRET, token, doc) : null;
+      const denied = () => json({ jsonrpc: "2.0", error: { code: -32001, message: "Liga de agente inválida, vencida o revocada" }, id: null }, 401);
+      if (!t || t.via !== "agent" || !t.jti || t.doc === "*") return denied();
+      const admin: Ticket = { doc: t.doc, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: t.name };
+      const g = await toDo(env, `/agents?id=${t.doc}`, admin, req);
+      const items = g.ok ? ((await g.json()) as { items: { jti: string }[] }).items : [];
+      if (!items.some((x) => x.jti === t.jti)) return denied();
+      const meta = (await docInstance(env, t.doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${t.doc}`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { title: string } | null;
+      const r = await handleAgentMcp(req, t, { secret: env.SECRET, origin: publicOrigin(url), self: (q) => app.fetch(q, env), title: meta?.title || "Sin título" });
+      const headers = new Headers(r.headers);
+      headers.set("access-control-allow-origin", "*");
+      headers.set("access-control-expose-headers", "mcp-session-id");
+      return new Response(r.body, { status: r.status, headers });
+    }
+
     // Editor: la página no lleva datos; los pide con el mismo ticket por el WebSocket.
-    let m = p.match(/^\/d\/([\w-]{6,40})$/);
+    m = p.match(/^\/d\/([\w-]{6,40})$/);
     if (m) {
       const t = await verifyTicket(env.SECRET, url.searchParams.get("t"), m[1]);
-      if (!t) return new Response("Liga vencida o inválida.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+      if (!t || t.via === "agent") return new Response("Liga vencida o inválida.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
       if (isLink(t) && (await accessOf(env, m[1], t, req))?.role === null)
         return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       return new Response(pageHtml(m[1], CLIENT_VERSION, !!(await session(env, req))), {
@@ -235,11 +261,12 @@ export default {
       return (await createDoc(env, t, req, body)).r;
     }
 
-    m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/upload|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?)?$/);
+    m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/upload|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?|\/agents(?:\/([\w-]+))?)?$/);
     if (!m) return json({ error: "no encontrado" }, 404);
-    const [, id, sub, alarmId] = m;
+    const [, id, sub, alarmId, agentId] = m;
     const verified = await verifyTicket(env.SECRET, tokenOf(req, url), id);
-    if (!verified) return json({ error: "no autorizado" }, 401);
+    // Una liga de agente sólo vale en /mcp (ahí se revisa que no esté revocada).
+    if (!verified || verified.via === "agent") return json({ error: "no autorizado" }, 401);
     let t: Ticket = verified;
 
     // El DO aplica el acceso general por su cuenta; aquí sólo hace falta para lo que decide el worker.
@@ -340,6 +367,25 @@ export default {
       return new Response(r.body, { status: r.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
 
+    // Conectar un agente: sólo quien entró verificado (dueño o invitación personal) da y revoca ligas MCP.
+    // La liga escribe a nombre del agente, con el nombre que se le puso aquí.
+    if (sub?.startsWith("/agents")) {
+      if (t.role === "view" || (t.via !== "personal" && t.role !== "admin")) return json({ error: "Sólo quien fue invitado puede conectar agentes" }, 403);
+      const admin: Ticket = { doc: id, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: t.name || t.sub };
+      if (req.method === "DELETE" && agentId) return toDo(env, `/agents?id=${id}&jti=${agentId}`, admin, req, { method: "DELETE" });
+      if (req.method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as { name?: string };
+        const name = String(body.name || "").trim().slice(0, 60) || "Agente";
+        const jti = newId();
+        const r = await toDo(env, `/agents?id=${id}`, admin, req, { method: "POST", body: JSON.stringify({ jti, name, by: t.name || t.sub }) });
+        if (!r.ok) return r;
+        const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
+        const token = await signTicket(env.SECRET, { doc: id, role: "edit", exp, sub: name, name, via: "agent", jti });
+        return json({ jti, name, url: `${publicOrigin(url)}/mcp/${token}`, expiresAt: new Date(exp * 1000).toISOString() });
+      }
+      return toDo(env, `/agents?id=${id}`, admin, req);
+    }
+
     // Invitados y su estado. POST lo usa EasyBits al invitar por API/MCP/CLI (ticket admin).
     if (sub === "/invites") {
       if (t.role === "view") return json({ error: "sólo lectura" }, 403);
@@ -366,3 +412,5 @@ export default {
     return json({ error: "método no soportado" }, 405);
   },
 };
+
+export default app;

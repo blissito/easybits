@@ -638,6 +638,27 @@ export class Docs extends DurableObject<Env> {
       return json({ access: this.access(id), role, canChange: who.via !== "link" && role !== "view" });
     }
 
+    // Ligas MCP de agentes (las da el worker a quien entró verificado; aquí sólo se guardan para revocarlas).
+    if (url.pathname === "/agents") {
+      if (role !== "admin") return json({ error: "forbidden" }, 403);
+      if (!exists) return json({ error: "not found" }, 404);
+      const k = `agents:${id}`;
+      const list = ((await this.ctx.storage.get<AgentGrant[]>(k)) || []).filter((g) => !g.revokedAt);
+      if (req.method === "POST") {
+        const b = (await req.json().catch(() => ({}))) as Partial<AgentGrant>;
+        if (!b.jti || !b.name) return json({ error: "falta jti o name" }, 400);
+        list.push({ jti: b.jti, name: String(b.name).slice(0, 60), by: String(b.by || "").slice(0, 120), createdAt: Date.now() });
+        await this.ctx.storage.put(k, list.slice(-50));
+        return json({ ok: true });
+      }
+      if (req.method === "DELETE") {
+        const jti = url.searchParams.get("jti");
+        await this.ctx.storage.put(k, list.filter((g) => g.jti !== jti));
+        return json({ ok: true });
+      }
+      return json({ items: list });
+    }
+
     if (url.pathname === "/ws") {
       if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("expected websocket", { status: 426 });
       if (!this.head(id)) return new Response("not found", { status: 404 });
@@ -674,6 +695,7 @@ export class Docs extends DurableObject<Env> {
           for (const t of [yupdates, edits, yclients, checkpoints, invites, alarms]) this.db.delete(t).where(eq(t.doc, id)).run();
           this.db.delete(docs).where(eq(docs.id, id)).run();
         });
+        await this.ctx.storage.delete(`agents:${id}`);
         await this.scheduleNext();
         return json({ ok: true });
       }
@@ -801,6 +823,14 @@ export class Docs extends DurableObject<Env> {
 }
 
 const textOf = (doc: Y.Doc) => String(doc.getMap("meta").get("title") ?? "") + "\n" + docMarkdown(doc);
+
+interface AgentGrant {
+  jti: string;
+  name: string;
+  by: string;
+  createdAt: number;
+  revokedAt?: number;
+}
 
 /** Quién llama, según lo que verificó el worker (el navegador no puede poner estos encabezados). */
 function whoFromHeaders(req: Request, role: Role, sub: string | undefined): Who {

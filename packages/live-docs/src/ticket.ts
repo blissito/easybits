@@ -12,8 +12,11 @@ export interface Ticket {
   sub?: string;
   /** Nombre fijo de quien recibió una liga personal. */
   name?: string;
-  /** `personal` = liga enviada al correo de `sub`: quien la abre queda registrado como esa persona. */
-  via?: "personal";
+  /** `personal` = liga enviada al correo de `sub`: quien la abre queda registrado como esa persona.
+   *  `agent` = liga MCP de un agente (sólo vale en `/mcp`; se revoca por `jti`). */
+  via?: "personal" | "agent";
+  /** Id de la liga de agente (para revocarla). */
+  jti?: string;
 }
 
 const enc = new TextEncoder();
@@ -52,6 +55,15 @@ export async function verifyTicket(secret: string, token: string | null, doc: st
   if (t.doc !== "*" && t.doc !== doc) return null;
   if (t.doc === "*" && t.role !== "admin") return null;
   return t;
+}
+
+/** Documento al que dice ir un ticket, SIN verificar (sólo para luego llamar a `verifyTicket`). */
+export function ticketDoc(token: string | null): string | null {
+  try {
+    return JSON.parse(new TextDecoder().decode(fromB64url(String(token).split(".")[0]))).doc ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Verifica la firma de un cuerpo (lado EasyBits: callbacks e invitaciones que manda la app). */
