@@ -606,6 +606,11 @@ export class Docs extends DurableObject<Env> {
       await this.alarm();
       return json({ ok: true });
     }
+    // Título y fecha sin cargar el Y.Doc: para «Mis documentos» (ruta interna: el worker sólo la pide para documentos del usuario).
+    if (url.pathname === "/meta") {
+      const h = this.head(id);
+      return h ? json({ title: h.title, updatedAt: h.updatedAt }) : json({ error: "not found" }, 404);
+    }
     // Usuario de FancyFiles (instancia `user:<hash>`; el worker nunca expone estas rutas).
     if (url.pathname.startsWith("/user/")) return this.userRoute(req, url.pathname);
 
@@ -655,11 +660,6 @@ export class Docs extends DurableObject<Env> {
       return json(this.snapshot(body.id), 201);
     }
 
-    // Título y fecha sin cargar el Y.Doc: para «Mis documentos».
-    if (url.pathname === "/meta") {
-      const h = this.head(id);
-      return h ? json({ title: h.title, updatedAt: h.updatedAt }) : json({ error: "not found" }, 404);
-    }
     if (url.pathname === "/doc") {
       if (!this.head(id)) return json({ error: "not found" }, 404);
       if (req.method === "DELETE") {
