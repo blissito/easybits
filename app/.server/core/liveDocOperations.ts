@@ -73,7 +73,10 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
     save: async ({ docId, title }) => record(await db.liveDoc.create({ data: { ownerId, cellDocId: docId, title } })),
     rename: async (id, title) => void (await db.liveDoc.update({ where: { id }, data: { title } })),
     touch: async (id) => void (await db.liveDoc.update({ where: { id }, data: { updatedAt: new Date() } })),
-    remove: async (id) => void (await db.liveDoc.delete({ where: { id } })),
+    remove: async (id) => {
+      const d = await db.liveDoc.delete({ where: { id } });
+      await purgeDocImages(d.ownerId, d.cellDocId);
+    },
     invite: sendInvite,
     // El archivo lleva el contenido del documento: privado, liga firmada de 24 h.
     exportDoc: async (doc, format) => {
@@ -156,6 +159,39 @@ export async function exportFromCell(rawBody: string, signature: string | null) 
   const d = await cellDoc(String(b.doc));
   const snap = await liveDocsClient().get(d.cellDocId);
   return exportLiveDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, b.format as ExportFormat);
+}
+
+/**
+ * Las imágenes de un documento viven y mueren con él: `uploadFromCell` las nombra `doc-<id>-…` y al borrar
+ * el documento se borran de verdad (sin papelera). Mientras el documento exista se quedan aunque ya no
+ * aparezcan en el texto: el historial puede volver a mostrarlas.
+ */
+export async function purgeDocImages(ownerId: string, cellDocId: string): Promise<number> {
+  const id = String(cellDocId).replace(/[^\w]/g, "");
+  if (!id) return 0;
+  const ctx = await ownerContext(ownerId);
+  if (!ctx) return 0;
+  // `doc-<id>-nombre.png` o, si el nombre quedó vacío al limpiarlo, `doc-<id>.png`; nunca `doc-<id>x…` (otro documento).
+  const files = (await db.file.findMany({ where: { ownerId, name: { startsWith: `doc-${id}` } }, select: { id: true, name: true } })).filter((f) =>
+    /^[-.]/.test(f.name.slice(`doc-${id}`.length)),
+  );
+  const { bulkDeleteFiles } = await import("./operations");
+  for (let i = 0; i < files.length; i += 100) {
+    await bulkDeleteFiles(ctx, files.slice(i, i + 100).map((f) => f.id), { permanent: true });
+  }
+  return files.length;
+}
+
+/** La célula avisa (firmado) que borró un documento: se van sus imágenes y, si tenía fila, la fila. */
+export async function purgeFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { doc: string; at: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Petición vencida", 401);
+  const d = await cellDoc(String(b.doc));
+  const purged = await purgeDocImages(d.ownerId, d.cellDocId);
+  if (!d.id.startsWith("cell:")) await db.liveDoc.delete({ where: { id: d.id } }).catch(() => {});
+  return { purged };
 }
 
 const IMAGE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
