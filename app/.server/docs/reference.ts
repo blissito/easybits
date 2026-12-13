@@ -85,13 +85,6 @@ Instala las skills de EasyBits (\`easybits-cli\`, \`easybits-sandbox\`, \`easybi
 
 El MCP sigue siendo el camino para clientes sin terminal (Claude.ai: Ajustes → Conectores → \`https://www.easybits.cloud/api/mcp\`) o que sólo hablan MCP:
 
-**MCP — Ghosty Code (preinstalado):**
-Ghosty Code v0.0.4+ ya trae EasyBits preinstalado vía HTTP. Solo configura tu API key:
-\`\`\`bash
-export EASYBITS_API_KEY=eb_sk_live_YOUR_KEY
-ghosty
-\`\`\`
-
 **MCP — Claude Code (un comando):**
 \`\`\`bash
 claude mcp add easybits -- npx -y @easybits.cloud/mcp --key eb_sk_live_YOUR_KEY
@@ -1239,6 +1232,9 @@ SDK: \`eb.listKeys()\`
 
 ### Set AI key (for search)
 Configure via MCP tool \`set_ai_key\` or dashboard. Supports ANTHROPIC and OPENAI providers.
+
+### Tokens de IA (retirados el 14-dic-2026)
+EasyBits ya no vende tokens de IA. \`/api/v2/llm/*\` y \`/api/v2/compute/v1/chat/completions\` responden \`410\` con \`code: "llm_proxy_retired"\`. El modelo de tus agentes usa la llave de tu propio proveedor (Anthropic, DeepSeek, OpenAI o Gemini) o tu suscripción de Claude.
 `,
 
   sdk: `## SDK Method Reference
@@ -1775,10 +1771,9 @@ MCP: \`agent_destroy({ agentId })\` — destruir agente
 ### 🆕 Agentes ACP: \`ghosty-lite\` y \`goose\`
 Agentes que hablan [ACP](https://agentclientprotocol.com) (Agent Client Protocol) en su propia microVM: \`ghosty-lite\` (Rust, ligero, nuestro) y \`goose\` (AAIF / Linux Foundation). Mismo flujo con \`POST /agents\`; lo que cambia es el \`env\` y lo que significa \`running\`.
 
-**1. Crear** — con \`env: {}\` basta: \`ghosty-lite\` arranca con **tu propia llave EasyBits** como cerebro (proveedor \`easybits\`, modelo \`deepseek-v4-pro\`) y con el MCP de EasyBits ya conectado. Es la misma llave para las dos cosas: los turnos se descuentan de **tus** tokens LLM (\`GET /llm/balance\`) y el agente opera sobre **tu** cuenta. Si no tienes una guardada, se mintea una con los scopes de la llave que hizo la llamada.
-Para otro cerebro, el \`env\` manda: \`{ GHOSTY_PROVIDER: "anthropic", GHOSTY_MODEL: "claude-haiku-4-5", ANTHROPIC_API_KEY: "..." }\` · goose usa \`GOOSE_PROVIDER\` / \`GOOSE_MODEL\`.
-Proveedores: \`easybits\` (medido, default), \`anthropic\`, \`openai\`, \`custom_deepseek\` (+ \`DEEPSEEK_API_KEY\`, off-meter), \`ollama\`… Si sólo mandas \`DEEPSEEK_API_KEY\`, la caja elige DeepSeek sola.
-**Tu suscripción Claude (Max/Pro)**: manda \`CLAUDE_CODE_OAUTH_TOKEN\` (el de \`claude setup-token\`) y el agente nace con \`GHOSTY_PROVIDER: "claude-acp"\` + \`GHOSTY_MODEL: "current"\` (el modelo que el adaptador traiga); tarifa plana, off-meter. El proxy medido (\`/llm/v1/models\`) NO ofrece Claude: ese es el único camino a Claude en \`ghosty-lite\`.
+**1. Crear** — el cerebro es **la llave de tu proveedor de modelos** y va en el \`env\`: \`{ DEEPSEEK_API_KEY: "sk-..." }\` basta (la caja elige DeepSeek, modelo \`deepseek-v4-pro\`). Otro proveedor: \`{ GHOSTY_PROVIDER: "anthropic", GHOSTY_MODEL: "claude-haiku-4-5", ANTHROPIC_API_KEY: "..." }\` · goose usa \`GOOSE_PROVIDER\` / \`GOOSE_MODEL\`. Sin llave de proveedor, \`ghosty-lite\` responde \`400\`: EasyBits dejó de vender tokens de IA el 14-dic-2026 y ya no presta un cerebro medido (\`GHOSTY_PROVIDER: "easybits"\` responde \`410\`). El MCP de EasyBits sí llega ya conectado con tu llave EasyBits, y el agente opera sobre **tu** cuenta; si no tienes una guardada, se mintea una con los scopes de la llave que hizo la llamada.
+Proveedores: \`anthropic\`, \`openai\`, \`custom_deepseek\` (+ \`DEEPSEEK_API_KEY\`), \`ollama\`… El gasto del modelo va contra la cuenta de tu proveedor.
+**Tu suscripción Claude (Max/Pro)**: manda \`CLAUDE_CODE_OAUTH_TOKEN\` (el de \`claude setup-token\`) y el agente nace con \`GHOSTY_PROVIDER: "claude-acp"\` + \`GHOSTY_MODEL: "current"\` (el modelo que el adaptador traiga); tarifa plana de tu suscripción.
 
 **2. Esperar \`running\`** — para ACP significa que Easybits ya hizo \`initialize\` + \`session/new\` y guardó la sesión (~6 s desde crear). Antes de eso \`/message\` no tiene sesión.
 
@@ -1794,7 +1789,7 @@ Proveedores: \`easybits\` (medido, default), \`anthropic\`, \`openai\`, \`custom
 
 **7. Archivos, skills, MCP y reinicio por API** — mismo contrato que Ghosty Studio, sólo en templates con máquina (\`ghosty-lite\`, \`goose\`; en los demás \`409 agente_sin_maquina\`). \`PUT /agents/:id/files/<ruta>\` (bytes crudos, máx 10 MB, van a \`/data/work\`; \`GET\` lista, \`DELETE\` borra; sin reinicio). \`PUT /agents/:id/skills/<slug>\` \`{ markdown, assets?: [{ name, contentBase64 }] }\` y \`DELETE\` (van a \`/data/agent/skills\`; entran tras \`restart\`; un \`: \` sin comillas en el frontmatter → 400). \`GET|PUT /agents/:id/mcp\` \`{ servers }\` reemplaza la lista entera y reinicia. \`POST /agents/:id/restart\` rearranca el agente con sesión nueva. La skill \`ghosty-agent\` (\`npx skills add https://www.ghosty.studio\`) sirve aquí con base \`https://www.easybits.cloud/api/v2/agents/$AGENT_ID\` y tu \`EASYBITS_API_KEY\`.
 
-Consumo: con el cerebro \`easybits\` (el default) lo mide el proxy y se ve en \`GET /llm/balance\`; con un proveedor propio (BYOK) el gasto es contra ese proveedor y EasyBits no lo cuenta. El SSE de \`/message\` emite además un \`{type:"usage", inputTokens, outputTokens, totalTokens}\` justo antes del \`done\`, cuando el agente lo reporta (son totales de la SESIÓN, no del turno). **Tools propias (\`mcpServers\`)**: \`[{ name, command, args?, env? }]\` (stdio) o \`[{ name, type:"http", url, headers? }]\`; \`$secret:NOMBRE\` en \`env\`/\`headers\` se resuelve del vault del dueño. ⚠️ Con \`claude-acp\` **sólo entran MCPs por http** (anuncia \`mcpCapabilities: {http:true}\`, sin stdio): un stdio se rechaza con 400. Levanta el servidor por Streamable HTTP dentro de la caja (p. ej. sembrado con \`seedFiles\`) y decláralo como \`{ type:"http", url:"http://127.0.0.1:<puerto>/mcp" }\`. Con \`easybits\`/DeepSeek (goose) stdio sí funciona. Con \`claude-acp\` las tools corren **sin pedir permiso** (modo bypass dentro de la microVM): no hay diálogo de confirmación que atender.
+Consumo: el gasto del modelo es contra tu proveedor y EasyBits no lo cuenta. El SSE de \`/message\` emite además un \`{type:"usage", inputTokens, outputTokens, totalTokens}\` justo antes del \`done\`, cuando el agente lo reporta (son totales de la SESIÓN, no del turno). **Tools propias (\`mcpServers\`)**: \`[{ name, command, args?, env? }]\` (stdio) o \`[{ name, type:"http", url, headers? }]\`; \`$secret:NOMBRE\` en \`env\`/\`headers\` se resuelve del vault del dueño. ⚠️ Con \`claude-acp\` **sólo entran MCPs por http** (anuncia \`mcpCapabilities: {http:true}\`, sin stdio): un stdio se rechaza con 400. Levanta el servidor por Streamable HTTP dentro de la caja (p. ej. sembrado con \`seedFiles\`) y decláralo como \`{ type:"http", url:"http://127.0.0.1:<puerto>/mcp" }\`. Con DeepSeek, Anthropic u OpenAI (y en goose) stdio sí funciona. Con \`claude-acp\` las tools corren **sin pedir permiso** (modo bypass dentro de la microVM): no hay diálogo de confirmación que atender.
 
 ### Agent Run (one-shot)
 MCP: \`agent_run({ prompt, model?, maxTurns? })\` — agente Claude asíncrono
@@ -3161,15 +3156,13 @@ una tool para eso.
 - **Pagos y email** — links de pago de MercadoPago con tus credenciales (el dinero va
   directo a tu cuenta; EasyBits no retiene fondos) y envíos con contactos, etiquetas y
   bajas automáticas.
-- **Gateway LLM** — Claude, DeepSeek y más por un endpoint compatible con OpenAI, con los
-  tokens facturados en MXN y sin abrir cuenta con cada proveedor.
 
 ### Por qué esto y no armarlo tú
 
 Cada pieza de arriba existe suelta en el mercado y casi siempre en dólares. Armar el
 equivalente significa integrar un proveedor de microVMs, uno de scraping, un bucket con
-su CDN, una base gestionada, un renderizador de PDF, un proveedor de WhatsApp y un
-gateway de modelos — y después escribir el pegamento para que un agente los use, porque
+su CDN, una base gestionada, un renderizador de PDF y un proveedor de WhatsApp — y
+después escribir el pegamento para que un agente los use, porque
 casi ninguno trae tools de agente.
 
 EasyBits es esas piezas detrás de **una credencial y un endpoint MCP**, con el pegamento

@@ -162,7 +162,7 @@ export default function NewSite() {
                 <p className="font-bold text-sm flex items-center gap-2"><BrandLogo id={e.id} />{e.label}</p>
                 <p className="text-[11px] text-gray-500 truncate">{e.model}</p>
                 <p className="text-[10px] mt-1 font-semibold">
-                  {!e.creatable ? "próximamente" : e.included ? "incluido" : e.metered ? "tokens de tu cuenta" : e.needsSecret ? "pide tu llave" : "tu llave ✓"}
+                  {!e.creatable ? "próximamente" : e.included ? "incluido" : e.needsSecret ? "pide tu llave" : "tu llave ✓"}
                 </p>
               </button>
             ))}

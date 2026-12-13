@@ -1,11 +1,11 @@
 ---
 name: easybits-agent
-description: Create a persistent agent on EasyBits (ghosty-lite, goose, claude-code, each in its own microVM with a stable URL) and talk to it over HTTP or ACP - choose the brain (EasyBits metered key, Anthropic, DeepSeek, Claude subscription), seed files, attach MCP servers, send messages, revive it. Use when the user wants an agent that keeps running with its own disk and memory, an ACP agent for their editor, or mentions EasyBits agents or easybits.cloud.
+description: Create a persistent agent on EasyBits (ghosty-lite, goose, claude-code, each in its own microVM with a stable URL) and talk to it over HTTP or ACP - choose the brain (the user's own Anthropic, DeepSeek or OpenAI key, or their Claude subscription), seed files, attach MCP servers, send messages, revive it. Use when the user wants an agent that keeps running with its own disk and memory, an ACP agent for their editor, or mentions EasyBits agents or easybits.cloud.
 license: MIT
 compatibility: Needs curl or any HTTP client, network access to https://www.easybits.cloud and an EasyBits API key
 metadata:
   author: easybits
-  version: "1.3"
+  version: "1.4"
 ---
 
 # Create and talk to an EasyBits agent
@@ -25,7 +25,7 @@ H=(-H "Authorization: Bearer $EASYBITS_API_KEY" -H "Content-Type: application/js
 
 | User asks | Do |
 |---|---|
-| "create an agent" | `POST $B/agents` `{ "template": "ghosty-lite", "env": {}, "name": "…" }` → `{ agentId, sandboxId, agentUrl, status: "building" }` |
+| "create an agent" | `POST $B/agents` `{ "template": "ghosty-lite", "env": { "DEEPSEEK_API_KEY": "…" }, "name": "…" }` → `{ agentId, sandboxId, agentUrl, status: "building" }` |
 | "give it an identity / persona / system prompt" | `env.SYSTEM_PROMPT` at creation, written with `references/identity.md` (house structure, ≤3,000 chars, never names the model) |
 | "use my Anthropic / DeepSeek key" | same, with `env: { "GHOSTY_PROVIDER": "anthropic", "GHOSTY_MODEL": "claude-haiku-4-5", "ANTHROPIC_API_KEY": "…" }` (goose: `GOOSE_PROVIDER`/`GOOSE_MODEL`) |
 | "use my Claude subscription" | `env: { "CLAUDE_CODE_OAUTH_TOKEN": "<from claude setup-token>" }` → provider `claude-acp`, flat rate |
@@ -40,9 +40,11 @@ H=(-H "Authorization: Bearer $EASYBITS_API_KEY" -H "Content-Type: application/js
 
 ## Rules
 
-- **`env` is required**, `{}` when the template needs nothing. With `ghosty-lite` and `env: {}`
-  the brain is the user's own EasyBits key (provider `easybits`, model `deepseek-v4-pro`): turns
-  are billed from **their** LLM tokens (`GET $B/llm/balance`).
+- **`env` is required and carries the brain: the user's own model-provider key.** `ghosty-lite`
+  with only `DEEPSEEK_API_KEY` picks DeepSeek (`deepseek-v4-pro`). Without a provider key it
+  answers `400`. EasyBits stopped selling AI tokens on 2026-12-14: there is no EasyBits-paid
+  brain anymore (`GHOSTY_PROVIDER: "easybits"` answers `410`). Ask the user for their key; the
+  model spend goes against their provider account.
 - **Wait for `running` before the first message.** Before that there is no session.
 - **`claude-acp` accepts HTTP MCPs only** (stdio is rejected with 400). Run a Streamable HTTP
   server inside the box (seed it) and declare `{ type: "http", url: "http://127.0.0.1:<port>/mcp" }`.

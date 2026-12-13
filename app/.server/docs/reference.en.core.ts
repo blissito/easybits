@@ -35,15 +35,12 @@ probably a tool for it.
 - **Payments and email** — MercadoPago payment links with your credentials (the money
   goes straight to your account; EasyBits never holds funds) and email sends with
   contacts, tags and automatic unsubscribes.
-- **LLM gateway** — Claude, DeepSeek and more through an OpenAI-compatible endpoint, with
-  tokens billed in MXN and no account needed with each provider.
 
 ### Why this instead of building it yourself
 
 Every piece above exists on its own in the market, and almost always in dollars. Building
 the equivalent means integrating a microVM provider, a scraping provider, a bucket with
-its CDN, a managed database, a PDF renderer, a WhatsApp provider and a model gateway —
-and then writing the glue so an agent can use them, because almost none of them ship
+its CDN, a managed database, a PDF renderer and a WhatsApp provider — and then writing the glue so an agent can use them, because almost none of them ship
 agent tools.
 
 EasyBits is those pieces behind **one credential and one MCP endpoint**, with the glue
@@ -91,13 +88,6 @@ npx skills add https://easybits.cloud
 Installs the EasyBits skills (\`easybits-cli\`, \`easybits-sandbox\`, \`easybits-agent\`…). The agent drives the \`easybits\` CLI with \`--json\`; the first time it runs \`easybits login --json\` and hands you a sign-in link. No keys in config files. Details in the [CLI](#cli) section.
 
 MCP is still the path for clients without a shell (Claude.ai: Settings → Connectors → \`https://www.easybits.cloud/api/mcp\`) or that only speak MCP:
-
-**MCP — Ghosty Code (preinstalled):**
-Ghosty Code v0.0.4+ ships with EasyBits preinstalled over HTTP. Just set your API key:
-\`\`\`bash
-export EASYBITS_API_KEY=eb_sk_live_YOUR_KEY
-ghosty
-\`\`\`
 
 **MCP — Claude Code (one command):**
 \`\`\`bash

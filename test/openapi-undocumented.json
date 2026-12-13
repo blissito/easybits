@@ -31,6 +31,7 @@
   "/api/v2/llm/v1/chat/completions",
   "/api/v2/llm/v1/models",
   "/api/v2/llm/recharge",
+  "/api/v2/llm/balance",
   "/api/v2/public-stats",
   "/api/v2/templates",
   "/api/v2/stock-photos",

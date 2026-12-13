@@ -70,7 +70,6 @@ export const meta = ({ loaderData }: Route.MetaArgs) => [
 const SECTIONS = [
   { id: "quickstart", label: "Inicio rápido" },
   { id: "auth", label: "Autenticación" },
-  { id: "ghosty-code", label: "Ghosty Code" },
   { id: "cowork", label: "Claude Cowork" },
   { id: "sdk", label: "SDK" },
   { id: "cli", label: "CLI" },
@@ -96,7 +95,6 @@ const SECTIONS = [
   { id: "crons", label: "Crons (admin)" },
   { id: "databases", label: "Bases de datos" },
   { id: "secrets", label: "Secretos" },
-  { id: "llm", label: "LLM (OpenAI-compatible)" },
   { id: "calls", label: "Llamadas" },
   { id: "account", label: "Cuenta & Uso" },
   { id: "errors", label: "Errores & Límites" },
@@ -466,10 +464,6 @@ export default function DocsPage({ loaderData }: Route.ComponentProps) {
             </ol>
             <TabbedCode
               tabs={[
-                { label: "Ghosty Code", code: `# Ghosty Code trae el MCP de EasyBits preconfigurado.
-npm install -g ghostycode
-ghosty auth set --provider easybits --api-key "TU_EASYBITS_API_KEY"
-ghosty --yolo` },
                 { label: "Claude Code", code: `claude mcp add easybits -- npx -y @easybits.cloud/mcp --key eb_sk_live_YOUR_KEY` },
                 { label: "curl", code: `curl -H "Authorization: Bearer eb_sk_live_YOUR_KEY" \\
   https://www.easybits.cloud/api/v2/files` },
@@ -563,84 +557,6 @@ const eb = await createClientFromEnv();` },
             <div className="mt-4 bg-indigo-50 border-2 border-indigo-300 rounded-xl p-4 text-sm">
               <strong>Web clients (Claude.ai / Cowork):</strong> use OAuth 2.1 + Dynamic Client Registration instead of an API key. <a href="#cowork" className="underline font-medium">See the Claude Cowork section →</a>
             </div>
-          </section>
-
-          {/* Ghosty Code */}
-          <section id="ghosty-code" className="mb-16">
-            <h2 className="text-2xl font-bold mb-2">Ghosty Code</h2>
-            <p className="text-gray-500 mb-3 text-sm">El runtime agéntico con EasyBits preinstalado. Cero configuración.</p>
-
-            <div className="flex flex-wrap gap-3 mb-4 text-sm">
-              <a href="https://www.npmjs.com/package/ghostycode" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 border-2 border-black rounded-lg px-3 py-1.5 font-medium hover:bg-gray-50">
-                <span>📦</span> npm: ghostycode
-              </a>
-              <a href="https://github.com/blissito/ghostycode" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 border-2 border-black rounded-lg px-3 py-1.5 font-medium hover:bg-gray-50">
-                <span>⌥</span> GitHub: blissito/ghostycode
-              </a>
-            </div>
-
-            <div className="mb-6 bg-black text-white border-2 border-black rounded-xl p-5">
-              <p className="text-sm mb-1 text-gray-300">Ghosty Code trae el MCP de EasyBits preconfigurado.</p>
-              <p className="text-sm text-gray-400">Viene desactivado de fábrica hasta que añades tu API key — una instalación nueva nunca falla por falta de credencial.</p>
-            </div>
-
-            <h3 className="text-lg font-bold mb-3">Conexión en 3 pasos</h3>
-            <ol className="list-decimal list-inside space-y-2 text-gray-700 mb-4 text-sm">
-              <li>Instala el CLI: <code className="bg-gray-100 px-2 py-0.5 rounded font-mono text-xs">npm install -g ghostycode</code> (o <code className="bg-gray-100 px-2 py-0.5 rounded font-mono text-xs">curl -fsSL https://formmy.app/ghosty/install.sh | sh</code>)</li>
-              <li>Autentica con tu key de EasyBits (sirve para LLM + MCP): <code className="bg-gray-100 px-2 py-0.5 rounded font-mono text-xs">ghosty auth set --provider easybits --api-key "TU_EASYBITS_API_KEY"</code></li>
-              <li>Ejecuta: <code className="bg-gray-100 px-2 py-0.5 rounded font-mono text-xs">ghosty --yolo</code></li>
-            </ol>
-            <p className="text-xs text-gray-400 mb-4">
-              Consigue tu API key en{" "}
-              <a href="/dash/developer" className="underline">/dash/developer</a>. Verifica el setup con <code className="bg-gray-100 px-1 rounded">ghosty doctor</code> y los MCPs con <code className="bg-gray-100 px-1 rounded">ghosty mcp list</code>.
-            </p>
-
-            <h3 className="text-lg font-bold mb-3">Agregar EasyBits manualmente</h3>
-            <p className="text-sm text-gray-600 mb-3">
-              Si necesitas (re)agregar el servidor MCP con tu key:
-            </p>
-            <TabbedCode
-              tabs={[
-                { label: "ghosty mcp", code: `# El toolset va en el path. Autorizas en el navegador, sin key.
-ghosty mcp add easybits --url "https://www.easybits.cloud/api/mcp/all"
-ghosty mcp login easybits
-ghosty mcp list
-
-# 4. Listo
-ghosty --yolo` },
-              ]}
-            />
-
-            <h3 className="text-lg font-bold mb-3">Qué incluye</h3>
-            <div className="grid md:grid-cols-2 gap-3 mb-6">
-              {[
-                ["⚡", "EasyBits MCP", `${toolCount} herramientas: sandboxes, web, archivos, DBs, documentos y hosting`],
-                ["🧠", "DeepSeek V4", "Modelo principal con razonamiento profundo (thinking tokens)"],
-                ["🌐", "Búsqueda web", "BrightData integrado para búsquedas y scraping"],
-                ["🔌", "MCP dinámico", "Agrega y quita servidores MCP en runtime sin reiniciar"],
-                ["📦", "Sandboxes", "Firecracker microVMs para ejecutar código y agentes aislados"],
-                ["🔄", "Auto-actualización", "ghosty update para mantener todo al día"],
-              ].map(([icon, title, desc]) => (
-                <div key={title} className="border-2 border-black rounded-xl p-3">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-lg">{icon}</span>
-                    <span className="font-bold text-sm">{title}</span>
-                  </div>
-                  <p className="text-xs text-gray-600">{desc}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-green-50 border-2 border-green-300 rounded-xl p-4 text-sm mb-4">
-              <strong>¿Ya usas Ghosty Code?</strong> Mantén el binario al día con{" "}
-              <code className="bg-gray-100 px-1 rounded">ghosty update</code> — el MCP de EasyBits ya viene preconfigurado.
-            </div>
-
-            <p className="text-xs text-gray-400">
-              ¿No usas Ghosty Code? EasyBits funciona con{" "}
-              <a href="#cowork" className="underline">Claude Cowork</a>, Cursor, VS Code y cualquier cliente MCP.{" "}
-              <a href="/mcp" className="underline">Ver todas las opciones de conexión</a>.
-            </p>
           </section>
 
           {/* Cowork / OAuth */}
@@ -2532,24 +2448,24 @@ const r = await sb.exec('codex exec "explica este repo"');` },
             </p>
           </section>
 
-          {/* Ghosty Lite — agente ACP en su propia microVM, cerebro medido con TU llave */}
+          {/* Ghosty Lite — agente ACP en su propia microVM, cerebro con la llave de tu proveedor */}
           <section id="ghosty-lite" className="mb-16">
             <h2 className="text-2xl font-bold mb-4">Ghosty Lite</h2>
             <p className="text-gray-600 mb-4 text-sm">
               Un agente de verdad en su propia microVM: fork ligero de <a href="https://block.github.io/goose/" className="underline" target="_blank" rel="noreferrer">goose</a> escrito en Rust, que habla{" "}
               <a href="https://agentclientprotocol.com" className="underline" target="_blank" rel="noreferrer">ACP</a> nativo. Tiene shell, edita archivos, y su disco (<code className="bg-gray-100 px-1 rounded">/data</code>) sobrevive a que se duerma.
-              Lo que lo distingue: <strong>corre con TU llave de EasyBits como cerebro</strong> — no traes llave de OpenAI ni de Anthropic, y el consumo se descuenta de tus tokens.
+              El cerebro es <strong>la llave de tu proveedor de modelos</strong> (DeepSeek, Anthropic, OpenAI, Gemini) o tu suscripción de Claude: el gasto del modelo va contra esa cuenta.
             </p>
 
-            <div className="mb-6 bg-green-50 border-2 border-green-300 rounded-xl p-4 text-sm">
-              <strong>Una sola llave.</strong> Tu <code className="bg-gray-100 px-1 rounded">eb_sk_live_…</code> es la credencial del modelo (vía el{" "}
-              <a href="#llm" className="underline">proxy LLM</a>, modelo <code className="bg-gray-100 px-1 rounded">deepseek-v4-pro</code>). Necesita scope{" "}
-              <strong>WRITE</strong> y saldo de tokens: míralo en <code className="bg-gray-100 px-1 rounded">GET /api/v2/llm/balance</code>.
+            <div className="mb-6 bg-yellow-50 border-2 border-yellow-300 rounded-xl p-4 text-sm">
+              <strong>Desde el 14-dic-2026 EasyBits ya no vende tokens de IA.</strong> Sin la llave de tu proveedor en el{" "}
+              <code className="bg-gray-100 px-1 rounded">env</code>, crear el agente responde <code className="bg-gray-100 px-1 rounded">400</code>. Tu{" "}
+              <code className="bg-gray-100 px-1 rounded">eb_sk_live_…</code> (scope <strong>WRITE</strong>) sólo crea y maneja el agente.
             </div>
 
             <h3 className="text-lg font-bold mb-3">De cero a conectado</h3>
             <p className="text-gray-600 text-sm mb-4">
-              Cuatro llamadas. Cada quien con su propia llave: el agente es suyo y su consumo se descuenta de su cuenta.
+              Tres llamadas. Cada quien con sus propias llaves: el agente es suyo y el modelo se cobra en su cuenta del proveedor.
             </p>
 
             <p className="text-sm font-bold mb-2">1. Crear el agente</p>
@@ -2557,14 +2473,16 @@ const r = await sb.exec('codex exec "explica este repo"');` },
               Primero tu llave (ésta la editas: pega la tuya, de{" "}
               <a href="/dash/developer" className="underline">Dashboard → Developer</a>):
             </p>
-            <CodeExample title="bash" code={`export EASYBITS_API_KEY="eb_sk_live_…"`} />
+            <CodeExample title="bash" code={`export EASYBITS_API_KEY="eb_sk_live_…"
+export DEEPSEEK_API_KEY="sk-…"   # la llave de tu proveedor de modelos`} />
             <p className="text-gray-600 text-sm mb-2 mt-4">Y ahora sí, el comando tal cual:</p>
             <CodeExample
               title="bash"
               code={`curl -X POST https://www.easybits.cloud/api/v2/agents \\
   -H "Authorization: Bearer $EASYBITS_API_KEY" \\
   -H 'Content-Type: application/json' \\
-  -d '{ "template": "ghosty-lite", "name": "mi-agente", "env": {} }' \\
+  -d '{ "template": "ghosty-lite", "name": "mi-agente",
+        "env": { "DEEPSEEK_API_KEY": "'"$DEEPSEEK_API_KEY"'" } }' \\
   | python3 -m json.tool`}
             />
             <ResponseExample
@@ -2611,25 +2529,11 @@ export AGENT_TOKEN="agt_…"`}
               <code className="bg-gray-100 px-1 rounded">401</code>.
             </p>
 
-            <p className="text-sm font-bold mb-2">4. Ver tu saldo</p>
-            <CodeExample
-              title="curl"
-              code={`curl https://www.easybits.cloud/api/v2/llm/balance \\
-  -H "Authorization: Bearer $EASYBITS_API_KEY" \\
-  | python3 -m json.tool`}
-            />
-            <ResponseExample
-              code={`{
-  "plan": "Mega",
-  "balance_infos": [{ "remaining_human": "37.3M" }]
-}`}
-            />
-
             <div className="mb-8 bg-yellow-50 border-2 border-yellow-300 rounded-xl p-4 text-sm">
               <strong>Dos cosas que parecen "no funciona" y no lo son:</strong> la URL{" "}
               <code className="bg-gray-100 px-1 rounded">wss</code> sale del paso 2, no del 1 — en el 1 todavía viene una provisional{" "}
-              <code className="bg-gray-100 px-1 rounded">sandbox://…</code>. Y tu llave necesita scope <strong>WRITE</strong> y saldo de tokens:
-              sin saldo el agente responde <code className="bg-gray-100 px-1 rounded">402 insufficient_quota</code> y parece mudo.
+              <code className="bg-gray-100 px-1 rounded">sandbox://…</code>. Y tu llave de EasyBits necesita scope <strong>WRITE</strong>; si la de tu proveedor no tiene saldo,
+              el agente parece mudo: revisa tu cuenta del proveedor.
             </div>
 
             <h3 id="ghosty-lite-prompt" className="text-lg font-bold mb-3 scroll-mt-24">Su system prompt (identidad)</h3>
@@ -2647,7 +2551,8 @@ export AGENT_TOKEN="agt_…"`}
 curl -X POST https://www.easybits.cloud/api/v2/agents \\
   -H "Authorization: Bearer $EASYBITS_API_KEY" -H 'Content-Type: application/json' \\
   -d '{ "template": "ghosty-lite", "name": "mi-agente",
-        "env": { "SYSTEM_PROMPT": "You are Max, a support agent. Always answer in English.",
+        "env": { "DEEPSEEK_API_KEY": "sk-…",
+                 "SYSTEM_PROMPT": "You are Max, a support agent. Always answer in English.",
                  "SYSTEM_PROMPT_MODE": "replace" } }'
 
 # Después: cambiarlo en caliente
@@ -2716,7 +2621,7 @@ curl -X POST "$B/restart" -H "$H"`}
   -d '{
     "template": "ghosty-lite",
     "name": "mi-agente",
-    "env": {},
+    "env": { "DEEPSEEK_API_KEY": "sk-…" },
     "mcpServers": [
       {
         "name": "memoria",
@@ -2768,8 +2673,8 @@ curl -X POST "$B/restart" -H "$H"`}
               Lo de arriba es todo lo que hace falta. Esto es la referencia de los mismos endpoints, y dos cosas que conviene entender:{" "}
               <code className="bg-gray-100 px-1 rounded">running</code> significa que EasyBits ya hizo el{" "}
               <code className="bg-gray-100 px-1 rounded">initialize</code> + <code className="bg-gray-100 px-1 rounded">session/new</code> y guardó la sesión (~6 s) — antes de eso no hay
-              a quién mandarle el mensaje. Y el <code className="bg-gray-100 px-1 rounded">env</code> vacío es lo normal: sólo lo llenas para{" "}
-              <a href="#ghosty-lite" className="underline">cambiar de cerebro</a> o para elegir tú el token{" "}
+              a quién mandarle el mensaje. Y el <code className="bg-gray-100 px-1 rounded">env</code> lleva siempre la llave de tu proveedor (ver{" "}
+              <a href="#ghosty-lite" className="underline">cerebro</a>); además lo usas para elegir tú el token{" "}
               (<code className="bg-gray-100 px-1 rounded">{'{ "ACP_AGENT_TOKEN": "el-tuyo" }'}</code>, y entonces el{" "}
               <code className="bg-gray-100 px-1 rounded">embedToken</code> deja de servir).
             </p>
@@ -2780,7 +2685,7 @@ curl -X POST "$B/restart" -H "$H"`}
               body={[
                 { name: "template", type: "string", desc: '"ghosty-lite" (requerido)' },
                 { name: "name", type: "string", desc: "Cómo lo verás en tu lista de agentes" },
-                { name: "env", type: "object", desc: "Vacío para el cerebro medido con tu llave. Ver Otro cerebro." },
+                { name: "env", type: "object", desc: "La llave de tu proveedor de modelos (requerida). Ver El cerebro." },
                 { name: "mcpServers", type: "array", desc: "Tus propias tools MCP (stdio o http/sse). Ver #ghosty-lite-mcp." },
               ]}
             />
@@ -2856,9 +2761,10 @@ ghosty-tui --agent $AGENT_ID --token $AGENT_TOKEN`}
               (~10-60 s) y pierde el disco.
             </p>
 
-            <h3 className="text-lg font-bold mb-3 mt-8">Otro cerebro (BYOK)</h3>
+            <h3 className="text-lg font-bold mb-3 mt-8">El cerebro (tu llave)</h3>
             <p className="text-gray-600 text-sm mb-4">
-              El default es el cerebro medido, pero el <code className="bg-gray-100 px-1 rounded">env</code> manda. Si traes tu propia llave, el gasto va contra ese proveedor y EasyBits no lo cuenta.
+              El <code className="bg-gray-100 px-1 rounded">env</code> elige el cerebro. El gasto va contra tu proveedor y EasyBits no lo cuenta.{" "}
+              <code className="bg-gray-100 px-1 rounded">GHOSTY_PROVIDER: "easybits"</code> se retiró el 14-dic-2026 y responde <code className="bg-gray-100 px-1 rounded">410</code>.
             </p>
             <div className="overflow-x-auto mb-6">
               <table className="w-full text-sm border-2 border-black rounded-xl overflow-hidden">
@@ -2871,9 +2777,9 @@ ghosty-tui --agent $AGENT_ID --token $AGENT_TOKEN`}
                 </thead>
                 <tbody>
                   <tr className="border-t border-gray-200">
-                    <td className="px-4 py-2 font-mono text-xs font-bold">easybits</td>
-                    <td className="px-4 py-2 font-mono text-xs">{"{}"} (default)</td>
-                    <td className="px-4 py-2 text-xs">Tus tokens de EasyBits</td>
+                    <td className="px-4 py-2 font-mono text-xs font-bold">claude-acp</td>
+                    <td className="px-4 py-2 font-mono text-xs">CLAUDE_CODE_OAUTH_TOKEN</td>
+                    <td className="px-4 py-2 text-xs">Tu suscripción de Claude (Max/Pro), tarifa plana. Sólo acepta MCPs por http.</td>
                   </tr>
                   <tr className="border-t border-gray-200">
                     <td className="px-4 py-2 font-mono text-xs font-bold">anthropic</td>
@@ -2883,7 +2789,7 @@ ghosty-tui --agent $AGENT_ID --token $AGENT_TOKEN`}
                   <tr className="border-t border-gray-200">
                     <td className="px-4 py-2 font-mono text-xs font-bold">custom_deepseek</td>
                     <td className="px-4 py-2 font-mono text-xs">DEEPSEEK_API_KEY</td>
-                    <td className="px-4 py-2 text-xs">Tu cuenta de DeepSeek</td>
+                    <td className="px-4 py-2 text-xs">Tu cuenta de DeepSeek (modelo <code className="bg-gray-100 px-1 rounded">deepseek-v4-pro</code>)</td>
                   </tr>
                   <tr className="border-t border-gray-200">
                     <td className="px-4 py-2 font-mono text-xs font-bold">openai · openrouter · google · ollama</td>
@@ -2895,9 +2801,9 @@ ghosty-tui --agent $AGENT_ID --token $AGENT_TOKEN`}
             </div>
 
             <div className="bg-yellow-50 border-2 border-yellow-300 rounded-xl p-4 text-sm mb-6">
-              <strong>Todavía no:</strong> las herramientas de EasyBits (archivos, documentos) aún no llegan al modelo en este template — el agente trae sus propias
-              herramientas locales (shell, editar archivos, analizar código) y el cerebro medido. Si tu caso necesita que el agente toque tu cuenta de EasyBits, usa por ahora el template{" "}
-              <code className="bg-gray-100 px-1 rounded">ghosty-gc</code>.
+              <strong>Las tools de EasyBits:</strong> el agente trae sus propias herramientas locales (shell, editar archivos, analizar código). Si tu caso necesita que
+              el agente toque tu cuenta de EasyBits, decláralo como MCP http en <code className="bg-gray-100 px-1 rounded">mcpServers</code> (ver{" "}
+              <a href="#ghosty-lite-mcp" className="underline">Tus propias tools</a>).
             </div>
 
             <h3 className="text-lg font-bold mb-3 mt-8">Preguntas que siempre salen</h3>
@@ -2937,27 +2843,25 @@ ghosty-tui --agent $AGENT_ID --token $AGENT_TOKEN`}
                   </>,
                 ],
                 [
-                  "¿Puedo usar mi llave de DeepSeek en vez del cerebro medido?",
+                  "¿EasyBits me puede dar el modelo sin traer llave?",
                   <>
-                    Sí: <code className="bg-gray-100 px-1 rounded">{'env: { "DEEPSEEK_API_KEY": "sk-..." }'}</code> al crear. Gana sobre el medido y el gasto va contra tu cuenta de
-                    DeepSeek, no contra tus tokens de EasyBits.
+                    Ya no. EasyBits dejó de vender tokens de IA el 14-dic-2026. Trae la llave de tu proveedor:{" "}
+                    <code className="bg-gray-100 px-1 rounded">{'env: { "DEEPSEEK_API_KEY": "sk-..." }'}</code> al crear, y el gasto va contra tu cuenta de DeepSeek.
                   </>,
                 ],
                 [
                   "¿Y el OAuth de Claude (mi suscripción Max)?",
                   <>
-                    Hoy no. El proveedor <code className="bg-gray-100 px-1 rounded">anthropic</code> autentica con{" "}
-                    <code className="bg-gray-100 px-1 rounded">x-api-key</code>, así que un <code className="bg-gray-100 px-1 rounded">sk-ant-oat…</code> no entra; una API key normal de
-                    Anthropic sí. Estamos preparando "trae tu suscripción" como opción aparte.
+                    Sí: manda <code className="bg-gray-100 px-1 rounded">CLAUDE_CODE_OAUTH_TOKEN</code> (el de{" "}
+                    <code className="bg-gray-100 px-1 rounded">claude setup-token</code>) en el <code className="bg-gray-100 px-1 rounded">env</code> y el agente nace con el proveedor{" "}
+                    <code className="bg-gray-100 px-1 rounded">claude-acp</code>. El proveedor <code className="bg-gray-100 px-1 rounded">anthropic</code>, en cambio, pide una API key normal.
                   </>,
                 ],
                 [
                   "Creé el agente y mi cliente no conecta",
                   <>
                     Casi siempre es una de tres: estás usando la URL del paso 1 (provisional) en vez de la del paso 2; tu llave no tiene scope{" "}
-                    <strong>WRITE</strong>; o no te quedan tokens (el agente responde{" "}
-                    <code className="bg-gray-100 px-1 rounded">402</code> y parece mudo). Revisa el saldo con{" "}
-                    <code className="bg-gray-100 px-1 rounded">GET /api/v2/llm/balance</code>.
+                    <strong>WRITE</strong>; o la llave de tu proveedor no tiene saldo (el agente parece mudo). Revisa el saldo en la cuenta de tu proveedor.
                   </>,
                 ],
                 [
@@ -3844,104 +3748,6 @@ agent_run({ prompt: "scrapea ...", secrets: ["BRIGHTDATA_API_TOKEN"] })`}
           </section>
 
           {/* Llamadas */}
-          {/* LLM proxy OpenAI-compatible */}
-          <section id="llm" className="mb-16">
-            <h2 className="text-2xl font-bold mb-4">LLM (OpenAI-compatible)</h2>
-            <p className="text-gray-600 mb-4 text-sm">
-              Un gateway OpenAI-compatible con tu misma llave de EasyBits. No necesitas cuenta con el proveedor ni otra API key: apuntas cualquier cliente OpenAI a nuestra base URL y el consumo se descuenta de tu saldo de tokens.
-            </p>
-
-            <div className="mb-6 bg-yellow-50 border-2 border-yellow-300 rounded-xl p-4 text-sm">
-              <strong>La base URL lleva prefijo <code className="bg-gray-100 px-1 rounded">/api/v2/llm</code>.</strong> Pegarle a <code className="bg-gray-100 px-1 rounded">/v1/chat/completions</code> o <code className="bg-gray-100 px-1 rounded">/chat/completions</code> a secas devuelve <code className="bg-gray-100 px-1 rounded">404</code> — es el error más común al configurar un cliente.
-            </div>
-
-            <h3 className="text-lg font-bold mb-3">Base URL</h3>
-            <TabbedCode
-              tabs={[
-                { label: "curl", code: `curl -X POST https://www.easybits.cloud/api/v2/llm/v1/chat/completions \\
-  -H "Authorization: Bearer eb_sk_live_..." \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "deepseek-chat",
-    "messages": [{"role":"user","content":"Hola"}]
-  }'` },
-                { label: "OpenAI SDK", code: `import OpenAI from "openai";
-
-const client = new OpenAI({
-  apiKey: "eb_sk_live_...",                                  // tu llave de EasyBits
-  baseURL: "https://www.easybits.cloud/api/v2/llm/v1",       // ← el prefijo importa
-});
-
-const res = await client.chat.completions.create({
-  model: "deepseek-chat",
-  messages: [{ role: "user", content: "Hola" }],
-});
-console.log(res.choices[0].message.content);` },
-                { label: "Python", code: `from openai import OpenAI
-
-client = OpenAI(
-    api_key="eb_sk_live_...",
-    base_url="https://www.easybits.cloud/api/v2/llm/v1",
-)
-
-res = client.chat.completions.create(
-    model="deepseek-chat",
-    messages=[{"role": "user", "content": "Hola"}],
-)
-print(res.choices[0].message.content)` },
-              ]}
-            />
-
-            <h3 className="text-lg font-bold mt-8 mb-3">Endpoints</h3>
-            <div className="overflow-x-auto mb-6">
-              <table className="w-full text-sm border-2 border-black rounded-xl overflow-hidden">
-                <thead className="bg-black text-white">
-                  <tr>
-                    <th className="text-left px-4 py-2 text-xs uppercase">Método &amp; ruta</th>
-                    <th className="text-left px-4 py-2 text-xs uppercase">Qué hace</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[
-                    ["POST", "/api/v2/llm/v1/chat/completions", "Completions. Soporta stream: true (SSE)"],
-                    ["GET", "/api/v2/llm/v1/models", "Modelos disponibles (proxy al proveedor, caché 5 min)"],
-                    ["GET", "/api/v2/llm/balance", "Saldo: usado, restante, plan, recargas, fecha de reset"],
-                    ["POST", "/api/v2/llm/recharge", "Compra tokens extra"],
-                  ].map(([method, path, desc], i) => (
-                    <tr key={path as string} className={i % 2 ? "border-t border-gray-200 bg-gray-50" : "border-t border-gray-200"}>
-                      <td className="px-4 py-2 font-mono text-xs whitespace-nowrap">
-                        <span className="font-bold">{method}</span> {path}
-                      </td>
-                      <td className="px-4 py-2 text-xs text-gray-600">{desc}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <h3 className="text-lg font-bold mt-8 mb-3">Notas</h3>
-            <ul className="list-disc pl-5 text-sm text-gray-600 space-y-2 mb-4">
-              <li>
-                <strong>Modelos</strong>: no hardcodeamos la lista — pégale a <code className="bg-gray-100 px-1 rounded">/models</code>. Si omites <code className="bg-gray-100 px-1 rounded">model</code>, el default es <code className="bg-gray-100 px-1 rounded">deepseek-chat</code>.
-              </li>
-              <li>
-                <strong>La llave necesita scope <code className="bg-gray-100 px-1 rounded">WRITE</code></strong>: gastar tokens no es una operación de lectura. Una llave de solo lectura recibe <code className="bg-gray-100 px-1 rounded">403 permission_error</code>.
-              </li>
-              <li>
-                <strong>Se cobra <code className="bg-gray-100 px-1 rounded">prompt_tokens + completion_tokens</code></strong> de cada respuesta contra tu saldo. Sin saldo: <code className="bg-gray-100 px-1 rounded">402 insufficient_quota</code>, con <code className="bg-gray-100 px-1 rounded">used</code> y <code className="bg-gray-100 px-1 rounded">limit</code> en <code className="bg-gray-100 px-1 rounded">meta</code>.
-              </li>
-              <li>
-                <strong>Headers de respuesta</strong>: <code className="bg-gray-100 px-1 rounded">x-llm-tokens-remaining</code> y <code className="bg-gray-100 px-1 rounded">x-ratelimit-remaining-requests</code> — úsalos para no tener que pedir el balance en cada llamada.
-              </li>
-              <li>
-                <strong>CORS abierto</strong>, pero eso no hace segura una llave en el browser: <code className="bg-gray-100 px-1 rounded">eb_sk_live_...</code> es secreta y gasta tu saldo. Llama desde tu servidor.
-              </li>
-              <li>
-                <strong>Contextos largos cuestan</strong>: cada turno reenvía el historial completo y se cobra íntegro. Una conversación de 300K tokens paga 300K <em>por turno</em>. Compacta o recorta.
-              </li>
-            </ul>
-          </section>
-
           <section id="calls" className="mb-16">
             <h2 className="text-2xl font-bold mb-4">Llamadas</h2>
             <p className="text-gray-600 mb-4 text-sm">
@@ -4147,11 +3953,6 @@ console.log(\`\${stats.storage.usedGB}/\${stats.storage.maxGB} GB\`);`}
             <h3 className="text-lg font-bold mb-3">Uso</h3>
             <TabbedCode
               tabs={[
-                { label: "Ghosty Code", code: `npm install -g ghostycode
-ghosty auth set --provider easybits --api-key "TU_EASYBITS_API_KEY"
-ghosty mcp add easybits --url "https://www.easybits.cloud/api/mcp/all"
-ghosty mcp login easybits
-ghosty --yolo` },
                 { label: "Claude Code", code: `# Core + sandboxes + documents
 claude mcp add --transport http easybits "https://www.easybits.cloud/api/mcp/sandbox,docs"
 

@@ -199,8 +199,10 @@ el durable si lo hubiera. Es una hora de trabajo entonces y un incidente despué
 Camino B. `ghosty serve --http --port 7878` implementa `/v1/threads` (verificado
 wire-compatible con CodeWhale; `runtime_api.rs`). Template `sandbox-host/templates/ghosty-gc`
 (Dockerfile `COPY --from=ghcr.io/blissito/ghostycode:latest` + server.js adaptador).
-LLM por el **proxy medido de EasyBits** (`config.toml` `provider="easybits"`, la api_key
-es el `EASYBITS_API_KEY` del dueño → gasto en su plan); fallback DeepSeek BYOK si hay
-`DEEPSEEK_API_KEY`. Auth `/v1/*` = `DEEPSEEK_RUNTIME_TOKEN`. Ya en `SANDBOX_TEMPLATES` +
+LLM con la llave del dueño: **exige `DEEPSEEK_API_KEY`** (gasto en su cuenta de DeepSeek).
+Hasta el 14-dic-2026 usaba el proxy medido de EasyBits (`provider="easybits"` con el
+`EASYBITS_API_KEY` del dueño); ese proxy se retiró y responde 410 (`llm_proxy_retired`,
+ver `docs/deprecacion-tokens-plan.md`). Un cerebro nuevo nunca debe depender de un LLM
+de la casa: la llave del proveedor llega siempre del vault del dueño. Auth `/v1/*` = `DEEPSEEK_RUNTIME_TOKEN`. Ya en `SANDBOX_TEMPLATES` +
 bloque `createAgent` (`sandboxOperations.ts` ~L2179). Selector `BRAINS` → "Ghosty propio (ghostycode)".
 (`rust-ghosty` es el ancestro con brain CodeWhale de terceros; `ghosty-gc` lo reemplaza con el propio.)

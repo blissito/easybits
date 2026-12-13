@@ -62,7 +62,7 @@ export type FleetEngine = {
    * mover el modelo de los agentes de flota de todo el mundo.
    */
   siteModel?: string;
-  /** null = motor sin credencial (proxy medido de EasyBits). */
+  /** null = motor sin credencial del dueño (p. ej. el OAuth de la plataforma). */
   secret?: FleetEngineSecret | null;
   /**
    * Quién paga los tokens de este motor. Explícito a propósito: antes se INFERÍA de
@@ -71,9 +71,8 @@ export type FleetEngine = {
    * credencial nuestra.
    *   "byok"    = paga el dueño con su llave (tarifa plana o su propia factura).
    *               Medimos para atribuir y detectar abuso, pero NO descontamos cuota.
-   *   "metered" = pasa por el proxy de EasyBits, que ya descuenta `llmTokensUsed`.
    */
-  billing?: "byok" | "metered";
+  billing?: "byok";
   /**
    * Corre con el OAuth Max de la PLATAFORMA (FleetAgent.platformClaude), no con una llave del
    * dueño: el builder de Sitios y el piloto de crons.
@@ -134,7 +133,7 @@ export const FLEET_ENGINES: FleetEngine[] = [
     ],
     defaultModel: "deepseek-v4-pro",
     secret: { name: "DEEPSEEK_API_KEY", kind: "apiKey", placeholder: "sk-..." },
-    billing: "byok", // la llave es del dueño; para revender, usar el motor `easybits`
+    billing: "byok", // la llave es del dueño
   },
   {
     // El motor de la casa: claude-worker con Haiku 5.5 y el OAuth Max de la PLATAFORMA. Lo usan el
@@ -213,12 +212,6 @@ export const FLEET_ENGINES: FleetEngine[] = [
   },
 ];
 
-/**
- * ¿EasyBits factura los tokens de este motor? Default `byok`: no cobrar es el fallo
- * seguro — un motor nuevo mal etiquetado no debe empezar a descontar cuota sin querer.
- */
-export const engineIsMetered = (engine?: { billing?: "byok" | "metered" } | null): boolean =>
-  engine?.billing === "metered";
 
 export const DEFAULT_ENGINE_ID = "claude";
 /** Motor por default del creador de sitios (medido: tokens de la cuenta). */
@@ -249,7 +242,7 @@ export const engineHasVision = (
  * (legacy, sólo se usaba para Claude) > el nombre canónico del motor. Con ambos en
  * null el resultado es exactamente el comportamiento previo.
  *
- * Devuelve null para motores sin credencial propia (el proxy medido de EasyBits).
+ * Devuelve null para motores sin credencial propia (p. ej. el OAuth de la plataforma).
  */
 export const resolveEngineSecret = (
   agent: { engineSecretName?: string | null; oauthSecretName?: string | null },

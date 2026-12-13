@@ -5,12 +5,10 @@ import { LuMemoryStick, LuCpu, LuHardDrive } from "react-icons/lu";
 import { FLEET_BOX } from "~/lib/hostingCatalog";
 import { getUserOrRedirect } from "~/.server/getters";
 import { checkAiGenerationLimit } from "~/.server/aiGenerationLimit";
-import { checkLLMTokenLimit } from "~/.server/llmTokenLimit";
 import { getReferralStats } from "~/.server/core/referralOperations";
 import { getReservedCapacity } from "~/.server/core/sandboxReservations";
 import {
   GENERATION_PACKS,
-  LLM_TOKEN_PACKS,
   WEB_PACKS,
   type WebPack,
   NEXT_PLAN,
@@ -19,9 +17,7 @@ import {
   REFERRAL_UPGRADE_BONUS,
   REFERRAL_WELCOME_BONUS,
   getUserPlan,
-  type LlmTokenPack,
 } from "~/lib/plans";
-import { LlmUsageBar, formatTokens } from "~/components/LLMUsageCard";
 import type { Route } from "./+types/packs";
 
 export const meta = () => [
@@ -33,7 +29,6 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
   const user = await getUserOrRedirect(request);
   const plan = getUserPlan(user);
   const genLimit = await checkAiGenerationLimit(user.id, plan);
-  const llmLimit = await checkLLMTokenLimit(user.id, plan);
   const referralStats = await getReferralStats(user.id);
   // Capacidad reservada (add-ons de cajas ya compradas, cobradas mensualmente).
   const reserved = await getReservedCapacity(user.id);
@@ -57,12 +52,10 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
 
   return {
     packs,
-    llmPacks: LLM_TOKEN_PACKS,
     webPacks: WEB_PACKS,
     webQueries: user.webQueriesBonus ?? 0,
     plan,
     genLimit,
-    llmLimit,
     referralStats,
     referralLink: `https://www.easybits.cloud/login?ref=${user.publicKey}`,
     autoTopup: user.autoTopup ?? null,
@@ -80,10 +73,10 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
 };
 
 export default function PacksPage({ loaderData }: Route.ComponentProps) {
-  const { packs, llmPacks, webPacks, webQueries, plan, genLimit, llmLimit, referralStats, referralLink, autoTopup, canBuyAddon, sandboxes } =
+  const { packs, webPacks, webQueries, plan, genLimit, referralStats, referralLink, autoTopup, canBuyAddon, sandboxes } =
     loaderData;
 
-  type Tab = "credits" | "tokens" | "web" | "sandboxes";
+  type Tab = "credits" | "web" | "sandboxes";
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const tabParam = searchParams.get("tab");
@@ -191,12 +184,6 @@ export default function PacksPage({ loaderData }: Route.ComponentProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
           {packs.map((pack) => (
             <CreditPackCard key={pack.id} pack={pack} />
-          ))}
-        </div>
-      ) : tab === "tokens" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
-          {llmPacks.map((pack) => (
-            <LlmPackCard key={pack.id} pack={pack} />
           ))}
         </div>
       ) : tab === "web" ? (
@@ -706,87 +693,6 @@ function WebPackCard({ pack }: { pack: WebPack }) {
 }
 
 // ─── LLM Token Pack Card ────────────────────────────────────────────────────
-
-function LlmPackCard({ pack }: { pack: LlmTokenPack }) {
-  const fetcher = useFetcher();
-  const isLoading = fetcher.state !== "idle";
-  const [autoTopup, setAutoTopup] = useState(false);
-
-  const handleBuy = () => {
-    fetcher.submit(
-      { packId: pack.id, packType: "tokens", autoTopup },
-      {
-        method: "POST",
-        action: "/api/v2/generation-packs",
-        encType: "application/json",
-      },
-    );
-  };
-
-  if (fetcher.data?.url) {
-    window.location.href = fetcher.data.url;
-  }
-
-  const tokensM = pack.tokens / 1_000_000;
-
-  return (
-    <div
-      className={`border-2 rounded-xl bg-white hover:-translate-x-1 hover:-translate-y-1 transition-all flex flex-col relative h-full ${
-        pack.featured
-          ? "border-brand-500 ring-2 ring-brand-500 shadow-[4px_4px_0px_0px_#9870ED] hover:shadow-[6px_6px_0px_0px_#9870ED]"
-          : "border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]"
-      }`}
-    >
-      {pack.featured && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 min-w-max whitespace-nowrap bg-brand-500 text-white text-xs font-bold px-3 py-1 rounded-full">
-          Más popular
-        </div>
-      )}
-      <div
-        className={`p-6 border-b-2 text-center ${
-          pack.featured ? "border-brand-500 bg-brand-50" : "border-black"
-        }`}
-      >
-        <p className="text-xs uppercase tracking-widest font-black text-black/70 mb-1">
-          🧠 Tokens LLM
-        </p>
-        <p className="text-5xl font-bold">{tokensM}M</p>
-        <p className="text-iron mt-1">tokens</p>
-      </div>
-      <div className="p-6 flex flex-col flex-1 justify-between">
-        <div className="text-center mb-6">
-          <p className="text-3xl font-bold">
-            ${pack.price.toLocaleString("es-MX")}{" "}
-            <span className="text-base text-iron font-normal">mxn</span>
-          </p>
-          <p className="text-xs text-iron mt-2">
-            ≈ ${(pack.price / tokensM).toFixed(0)} MXN / 1M tokens
-          </p>
-          {pack.description && (
-            <p className="text-xs text-iron mt-2">{pack.description}</p>
-          )}
-        </div>
-        <label className="flex items-center gap-2 text-xs text-iron mb-3 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={autoTopup}
-            onChange={(e) => setAutoTopup(e.target.checked)}
-            className="rounded border-2 border-black"
-          />
-          🔄 Recargar automáticamente al agotarse
-        </label>
-        <BrutalButton
-          onClick={handleBuy}
-          isLoading={isLoading}
-          className={`w-full ${pack.featured ? "bg-brand-500 text-white" : "bg-white"}`}
-          containerClassName="w-full"
-        >
-          Comprar
-        </BrutalButton>
-      </div>
-    </div>
-  );
-}
 
 // ─── Referral Section ───────────────────────────────────────────────────────
 

@@ -193,7 +193,6 @@ export default [
         ...prefix("developer", [
           index("routes/dash/developer/keys.tsx"),
           route("files", "routes/dash/developer/files.tsx"),
-          route("llm", "routes/dash/developer/llm.tsx"),
           route("providers", "routes/dash/developer/providers.tsx"),
           route("setup", "routes/dash/developer/setup.tsx"),
           route("mcp", "routes/dash/developer/mcp.tsx"),
@@ -395,9 +394,8 @@ export default [
     // Colección aparte a propósito: recrear desde un release debe funcionar
     // cuando la máquina original YA NO EXISTE.
     route("machine-releases/:id/redeploy", "routes/api/v2/machine-release-redeploy.ts"),
-    // eb.compute — gateway OpenAI-compatible (LLM managed dentro de sandboxes)
+    // eb.compute / eb.llm — retirados el 14-dic-2026: responden 410 (ver app/.server/llmRetired.ts)
     route("compute/v1/chat/completions", "routes/api/v2/compute-chat.ts"),
-    // eb.llm — proxy OpenAI→DeepSeek + balance + recargas
     route("llm/v1/chat/completions", "routes/api/v2/llm-proxy.ts"),
     route("llm/v1/models", "routes/api/v2/llm-models.ts"),
     route("llm/balance", "routes/api/v2/llm-balance.ts"),

@@ -46,7 +46,6 @@ import {
   applyPatch,
   withHostErrors,
 } from "~/.server/core/sandboxOperations";
-import { computeEnvFor } from "~/.server/compute/gateway";
 
 const invalid = (issues: unknown) =>
   Response.json({ error: "Invalid body", issues }, { status: 400 });
@@ -168,9 +167,6 @@ async function dispatch(
       if (!p.success) return invalid(p.error.issues);
       // eb.compute: inyecta OPENAI_API_KEY/BASE_URL (zero-config LLM). BYOK gana.
       const env = { ...(p.data.env ?? {}) };
-      if (!env.OPENAI_API_KEY) {
-        Object.assign(env, await computeEnvFor(ctx.user.id, id).catch(() => ({})));
-      }
       return Response.json(await execCommand(ctx, id, { ...p.data, env }));
     }
     case "run-code": {

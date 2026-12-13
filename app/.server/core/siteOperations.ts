@@ -11,9 +11,8 @@ import { db } from "~/.server/db";
 import type { AuthContext } from "~/.server/apiAuth";
 import { requireScope } from "~/.server/apiAuth";
 import { createFleetAgent, recycleFleetAgentBoxes } from "./fleetAgentOperations";
-import { checkLLMTokenLimit, recargarLLMTokens } from "~/.server/llmTokenLimit";
 import { createSecret, getMachineSecretValue, listSecrets } from "./secretOperations";
-import { FLEET_ENGINES, DEFAULT_SITE_ENGINE, getEngine, engineCreatable, engineIsMetered, type FleetEngine } from "~/lib/fleetEngines";
+import { FLEET_ENGINES, DEFAULT_SITE_ENGINE, getEngine, engineCreatable, type FleetEngine } from "~/lib/fleetEngines";
 import { createWebsite, deployWebsiteFile } from "./operations";
 import { createWorkBox, promoteWorkBox, releasePermanent } from "./machineOperations";
 import { workBoxTierKey } from "~/lib/hostingCatalog";
@@ -69,7 +68,6 @@ export async function engineChoicesFor(userId: string) {
     id: e.id,
     label: e.label.replace(/^Ghosty · /, ""),
     model: e.model,
-    metered: engineIsMetered(e),
     /** El de la casa: no pide llave ni descuenta tokens. */
     included: !!e.platformClaude,
     creatable: siteEngineUsable(e),
@@ -110,9 +108,6 @@ export async function setSiteEngine(ctx: AuthContext, siteId: string, opts: { en
   const choice = (await engineChoicesFor(ctx.user.id)).find((e) => e.id === engine.id)!;
   return { siteId: site.id, engine: engine.id, label: choice.label, model: choice.currentModel };
 }
-// Regalo de arranque: una cuenta SIN saldo (Byte post-promo) recibe tokens al crear
-// su primer sitio, una sola vez por cuenta (sello en metadata.sitesStarterGrantAt).
-export const SITES_STARTER_TOKENS = 500_000;
 const DEFAULT_RUNSPEC = { appDir: "/app", buildCommand: "(npm ci || npm install) && npm run build --if-present", startCommand: "npm start", port: 3000 };
 export type SiteKind = "static" | "webapp";
 /** Stack de una webapp: null = Node libre (el agente elige Express/Hono/RRv7). */
@@ -211,21 +206,6 @@ export async function ensureBuilderAgent(ctx: AuthContext, engineId: string = DE
     await db.fleetAgent.update({ where: { id: created.id }, data: { persona: { ...((row?.persona as object | null) ?? {}), siteModelPicked: true } } });
   }
   return { id: created.id, token: created.token };
-}
-
-/** Regalo de arranque para cuentas sin saldo, una vez por cuenta. Devuelve si se otorgó. */
-export async function grantStarterTokensIfNeeded(userId: string): Promise<boolean> {
-  const lim = await checkLLMTokenLimit(userId);
-  if (lim.remaining > 0) return false;
-  // El sello es la propia fila de auditoría (User.metadata es un tipo compuesto
-  // cerrado en Prisma; no admite campos nuevos sin migración).
-  const already = await db.aiGenerationLog.findFirst({ where: { userId, type: "sites.starter_grant" }, select: { id: true } });
-  if (already) return false;
-  await db.aiGenerationLog.create({
-    data: { userId, type: "sites.starter_grant", product: "compute", cost: 1, outputTokens: SITES_STARTER_TOKENS },
-  });
-  await recargarLLMTokens(userId, SITES_STARTER_TOKENS);
-  return true;
 }
 
 // Prisma+Mongo: un campo AUSENTE (fila creada sin `deletedAt`) NO matchea `null`.
@@ -366,7 +346,6 @@ export async function createSite(
   await ensureEngineSecret(ctx, engine, opts.secretValue);
   await ensureBuilderAgent(ctx, engine.id, opts.model);
   // El regalo solo tiene sentido en el motor medido: BYOK no gasta tokens de la cuenta.
-  // Regalo de tokens de arranque retirado el 14-dic-2026 (ya no hay tokens que regalar).
   if (opts.kind === "static") {
     const website = await createWebsite(ctx, { name });
     const site = await db.site.create({

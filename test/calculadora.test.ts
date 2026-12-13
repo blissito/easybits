@@ -16,15 +16,14 @@ describe("computeRunCost", () => {
     expect(r.monthlyMxn).toBe(0);
     expect(r.lines.map((l) => l.key)).toEqual(["plan"]);
   });
-  it("agencia: Mega, 12 agentes, 3,000 consultas, 40 docs, 20M tokens", () => {
-    const r = computeRunCost({ ...DEFAULT_CALC, plan: "Mega", agents: 12, webQueries: 3000, docs: 40, llmMillions: 20 });
+  it("agencia: Mega, 12 agentes, 3,000 consultas, 40 docs", () => {
+    const r = computeRunCost({ ...DEFAULT_CALC, plan: "Mega", agents: 12, webQueries: 3000, docs: 40 });
     const by = Object.fromEntries(r.lines.map((l) => [l.key, l.mxn]));
     expect(by.plan).toBe(299); // promo
     expect(by.boxes).toBe(299); // 12 agentes − 8 incluidos = 1 caja
     expect(by.web).toBe(792); // 2,950 → 8 × 400 ($792) le gana al de 10K ($999)
     expect(by.credits).toBeUndefined(); // 4,000 cr < 10,000 incluidos
-    expect(by.llm).toBe(549); // 20M − 10M = 10M → pack 10M
-    expect(r.monthlyMxn).toBe(299 + 299 + 792 + 549);
+    expect(r.monthlyMxn).toBe(299 + 299 + 792);
   });
   it("producción: Tera con 2 apps estandar y storage que no cabe avisa", () => {
     const r = computeRunCost({ ...DEFAULT_CALC, plan: "Tera", hosting: { estandar: 2 }, storageGb: 500 });

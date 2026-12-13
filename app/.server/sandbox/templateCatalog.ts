@@ -36,7 +36,7 @@ export const TEMPLATE_CATALOG: Record<SandboxTemplate, TemplateInfo> = {
   "node-agent": { kind: "agent", summary: "Node + Claude Agent SDK pre-horneado (agent_run).", summaryEn: "Node + Claude Agent SDK pre-baked (agent_run)." },
   "claude-code": { kind: "agent", summary: "Loop del Claude Agent SDK; billing por token.", summaryEn: "Claude Agent SDK loop; per-token billing." },
   goose: { kind: "agent", summary: "goose (AAIF), agente de código con ACP nativo.", summaryEn: "goose (AAIF), coding agent with native ACP." },
-  "ghosty-lite": { kind: "agent", summary: "Agente ACP ligero en Rust, multi-provider; el cerebro puede ser tu llave EasyBits.", summaryEn: "Lightweight Rust ACP agent, multi-provider; your EasyBits key can be its brain." },
+  "ghosty-lite": { kind: "agent", summary: "Agente ACP ligero en Rust, multi-provider; el cerebro es la llave de tu proveedor (DeepSeek, Anthropic, OpenAI) o tu suscripción de Claude.", summaryEn: "Lightweight Rust ACP agent, multi-provider; its brain is your own provider key (DeepSeek, Anthropic, OpenAI) or your Claude subscription." },
   "rust-ghosty": { kind: "agent", summary: "Ghosty DeepSeek-first (CodeWhale/Rust) con web SSE y WhatsApp.", summaryEn: "DeepSeek-first Ghosty (CodeWhale/Rust) with SSE web chat and WhatsApp." },
   "open-ghosty": { kind: "agent", summary: "Ghosty sobre modelos abiertos, chat web SSE.", summaryEn: "Ghosty on open models, SSE web chat." },
   "lang-ghosty": { kind: "agent", summary: "Ghosty sobre LangChain, chat web SSE.", summaryEn: "Ghosty on LangChain, SSE web chat." },

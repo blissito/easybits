@@ -17,7 +17,7 @@ import type { TurnEvent } from "./siteTurns.server";
 
 export const ADMIN_COPILOT_NAME = "Asistente de admin";
 const TOOL_GROUP = "admin-crons";
-/** Llave propia del copiloto en el vault: READ/WRITE (WRITE la pide el proxy medido), nunca ADMIN. */
+/** Llave propia del copiloto en el vault: READ/WRITE (WRITE para proponer cambios a crons), nunca ADMIN. */
 export const ADMIN_COPILOT_KEY_SECRET = "EASYBITS_ADMIN_COPILOT_KEY";
 
 export const ADMIN_COPILOT_SYSTEM = [

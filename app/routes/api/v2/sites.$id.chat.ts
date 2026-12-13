@@ -4,8 +4,6 @@ import { getUserOrNull } from "~/.server/getters";
 import type { AuthContext } from "~/.server/apiAuth";
 import { ensureBuilderAgent, getSite, siteGroupId, siteEngineFor } from "~/.server/core/siteOperations";
 import { AppDraining, startSiteTurn, steerAgentTurn, subscribeSiteTurn, siteTurnStatus, TurnBusy, TERMINAL_TURN_EVENTS, type TurnEvent } from "~/.server/core/siteTurns.server";
-import { engineIsMetered } from "~/lib/fleetEngines";
-import { checkLLMTokenLimit } from "~/.server/llmTokenLimit";
 
 // Chat del creador de sitios. Auth = sesión del dueño (el token del builder NUNCA
 // baja al browser). El turno vive APARTE de la petición (siteTurns.server.ts): el POST lo
@@ -80,10 +78,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     take: 200,
     select: { role: true, text: true, createdAt: true },
   });
-  // Saldo solo aplica al motor medido; BYOK paga a su proveedor.
-  const lim = engineIsMetered(engine) ? await checkLLMTokenLimit(ctx.user.id) : null;
   const turn = await siteTurnStatus(siteGroupId(site.id));
-  return Response.json({ messages: rows, tokens: lim ? { remaining: lim.remaining, limit: lim.limit } : null, ...turn });
+  return Response.json({ messages: rows, ...turn });
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -94,15 +90,6 @@ export async function action({ request, params }: Route.ActionArgs) {
   const body = await request.json().catch(() => ({}));
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   if (!text) return Response.json({ error: "text required" }, { status: 400 });
-  // Gate ANTES del turno: sin saldo el proxy medido responde 402 dentro del worker,
-  // pero para entonces ya se pagó un cold-spawn. Mejor cortar aquí con un mensaje claro.
-  const lim = engineIsMetered(engine) ? await checkLLMTokenLimit(ctx.user.id) : null;
-  if (lim && lim.remaining <= 0) {
-    return Response.json(
-      { error: "insufficient_quota", message: "Sin tokens LLM. Recarga un pack o sube de plan para seguir construyendo." },
-      { status: 402 }
-    );
-  }
   const selection =
     body?.selection && typeof body.selection.id === "string" && typeof body.selection.tag === "string"
       ? { id: body.selection.id.slice(0, 80), tag: body.selection.tag.slice(0, 20) }

@@ -6,7 +6,6 @@ import * as balance from "../app/routes/api/v2/llm-balance";
 import * as recharge from "../app/routes/api/v2/llm-recharge";
 import * as compute from "../app/routes/api/v2/compute-chat";
 import * as devstral from "../app/routes/api/llms/devstral";
-import { maybeAutoTopup } from "../app/.server/core/autoTopup";
 
 const routes = { proxy, models, balance, recharge, compute, devstral };
 
@@ -21,8 +20,4 @@ describe("inferencia retirada", () => {
       }
     });
   }
-
-  it("la recarga automática de tokens nunca cobra", async () => {
-    await expect(maybeAutoTopup("000000000000000000000000", "tokens")).resolves.toBeUndefined();
-  });
 });

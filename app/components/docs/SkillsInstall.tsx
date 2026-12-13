@@ -38,7 +38,7 @@ export const FIRST_PROMPT_EN =
 const COPY = {
   es: {
     title: "Pídele a tu agente que descubra EasyBits",
-    lead: "No copies URLs: tu agente de código (Claude Code, Cursor, Codex, Ghosty Code) instala los skills y aprende solo cómo usar sandboxes, web, archivos, bases de datos y hosting.",
+    lead: "No copies URLs: tu agente de código (Claude Code, Cursor, Codex) instala los skills y aprende solo cómo usar sandboxes, web, archivos, bases de datos y hosting.",
     step1: "1. En tu terminal",
     step2: "2. Luego pídele, por ejemplo",
     prompt: FIRST_PROMPT,
@@ -52,7 +52,7 @@ const COPY = {
   },
   en: {
     title: "Ask your agent to discover EasyBits",
-    lead: "Do not copy URLs: your coding agent (Claude Code, Cursor, Codex, Ghosty Code) installs the skills and learns by itself how to use sandboxes, web, files, databases and hosting.",
+    lead: "Do not copy URLs: your coding agent (Claude Code, Cursor, Codex) installs the skills and learns by itself how to use sandboxes, web, files, databases and hosting.",
     step1: "1. In your terminal",
     step2: "2. Then ask it, for example",
     prompt: FIRST_PROMPT_EN,

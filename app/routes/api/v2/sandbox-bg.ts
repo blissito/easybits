@@ -6,7 +6,6 @@ import {
   execBackgroundList,
   withHostErrors,
 } from "~/.server/core/sandboxOperations";
-import { computeEnvFor } from "~/.server/compute/gateway";
 
 // GET /api/v2/sandboxes/:id/bg — list background processes → { count, processes }
 // Existe para recuperar un execId perdido: sin esto, un proceso vivo en la caja
@@ -38,9 +37,6 @@ async function actionImpl({ request, params }: Route.ActionArgs) {
   // eb.compute: inyecta OPENAI_API_KEY/BASE_URL para que el proceso pueda
   // llamar al LLM managed sin key propia (zero-config). BYOK gana.
   const env = { ...(body.env ?? {}) };
-  if (!env.OPENAI_API_KEY) {
-    Object.assign(env, await computeEnvFor(ctx.user.id, params.id).catch(() => ({})));
-  }
   return Response.json(
     await execBackground(ctx, params.id, {
       command: body.command,

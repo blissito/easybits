@@ -197,7 +197,7 @@ await ec2.send(new RunInstancesCommand({
                 los skills de EasyBits y aprende solo cuándo usar REST, SDK o MCP.
               </p>
               <p className="text-base text-gray-500 mb-6">
-                Claude Code, Cursor, Codex, Ghosty Code, Goose o cualquier cliente MCP.
+                Claude Code, Cursor, Codex, Goose o cualquier cliente MCP.
                 Sin prompting, sin wrappers.
               </p>
               <div className="space-y-3 text-sm text-gray-700">
@@ -228,12 +228,6 @@ await ec2.send(new RunInstancesCommand({
                       label: "Claude Code",
                       code: `claude mcp add easybits -- npx -y @easybits.cloud/mcp \\
   --key $EASYBITS_API_KEY --tools core,sandbox`,
-                    },
-                    {
-                      label: "Ghosty Code",
-                      code: `# Trae EasyBits preinstalado
-export EASYBITS_API_KEY=eb_sk_live_YOUR_KEY
-ghosty`,
                     },
                     {
                       label: "Cursor / Codex",

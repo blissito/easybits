@@ -1,6 +1,5 @@
 import { db } from "../db";
 import { computeRealCostUsd } from "~/lib/credits";
-import { engineIsMetered } from "~/lib/fleetEngines";
 import type { FleetTurnUsage } from "./fleetAgentOperations";
 
 /**
@@ -11,21 +10,10 @@ import type { FleetTurnUsage } from "./fleetAgentOperations";
  * ni siquiera pasaba el callback. Resultado: cero visibilidad de quién consume qué, y
  * ninguna base sobre la que vender flota gestionada.
  *
- * Dos efectos, deliberadamente separados (misma división que `llmProxyBilling.bill`):
- *
- *   - REGISTRAR (siempre): una fila de atribución con agente, conversación, tokens y
- *     costo real. Responde "cuánto me gasta cada cliente", que es lo que pregunta un
- *     integrador que revende el agente, y permite detectar abuso.
- *
- *   - DESCONTAR CUOTA (sólo si el motor es medido o el agente es `managed`): el resto
- *     son BYOK — la llave es del dueño y ya paga su proveedor; descontarle cuota además
- *     sería cobrarle dos veces.
- *
- * ⚠️ Doble cobro: el motor `easybits` corre sobre `ghosty-gc`, que llama al proxy
- * `/api/v2/llm/...`, y ESE ya hace `incrementLLMTokens`. Por eso el descuento vive tras
- * `FLEET_METER_QUOTA=on`: hasta confirmar contra producción que un turno medido no pasa
- * por ambos caminos, sólo se registra. Registrar de más no le cuesta nada a nadie;
- * cobrar de más, sí.
+ * REGISTRA una fila de atribución por turno: agente, conversación, tokens y costo real.
+ * Responde "cuánto me gasta cada cliente" y permite detectar abuso. Desde el 14-dic-2026
+ * (fin de la reventa de tokens) ya no se descuenta cuota de tokens: todo motor es BYOK
+ * o la llave de la plataforma.
  */
 
 export type FleetUsageContext = {
@@ -33,14 +21,10 @@ export type FleetUsageContext = {
   fleetAgentId: string;
   groupId: string;
   /** Motor resuelto del agente (FLEET_ENGINES). */
-  engine?: { id: string; billing?: "byok" | "metered" } | null;
-  /** `FleetAgent.billingMode` — "managed" fuerza el cobro aunque el motor sea BYOK. */
+  engine?: { id: string } | null;
+  /** `FleetAgent.billingMode` (sólo atribución). */
   billingMode?: string | null;
 };
-
-export function shouldChargeQuota(ctx: FleetUsageContext): boolean {
-  return ctx.billingMode === "managed" || engineIsMetered(ctx.engine);
-}
 
 export function recordFleetTurnUsage(ctx: FleetUsageContext, usage: FleetTurnUsage): void {
   const inputTokens = usage.inputTokens ?? 0;
@@ -74,12 +58,4 @@ export function recordFleetTurnUsage(ctx: FleetUsageContext, usage: FleetTurnUsa
     })
     .catch(() => {}); // fire-and-forget: contabilizar nunca debe tumbar un turno
 
-  if (!shouldChargeQuota(ctx)) return;
-  if ((process.env.FLEET_METER_QUOTA || "").toLowerCase() !== "on") return;
-
-  const total = inputTokens + outputTokens;
-  if (total <= 0) return;
-  void import("../llmTokenLimit").then(({ incrementLLMTokens }) =>
-    incrementLLMTokens(ctx.ownerId, total)
-  );
 }

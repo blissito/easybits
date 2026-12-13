@@ -9,7 +9,6 @@ import { encryptSecret, decryptSecret } from "../crypto";
 import { createApiKey } from "../iam";
 import { can, delegatedAccountIds, SCOPES } from "../delegation";
 import { isAdminUser } from "../getters";
-import { revokeSandboxKeys } from "../compute/gateway";
 import { LLM_RETIRED_MESSAGE } from "../llmRetired";
 import type { SandboxTemplate } from "../sandbox/schemas";
 import { PLANS, getUserPlan } from "../../lib/plans";
@@ -32,14 +31,6 @@ const OPERATOR_TOKEN = process.env.SANDBOX_HOST_OPERATOR_TOKEN || "";
 // sesión interactiva por MCP/SDK sin morir a media tarea; sigue auto-limpiando
 // cajas olvidadas. Quien quiera más extiende hasta su ventana de plan (Tera 24h).
 const DEFAULT_TIMEOUT_S = 1800;
-
-// Templates de EJECUCIÓN DE CÓDIGO donde eb.compute auto-inyecta una
-// ComputeKey (OPENAI_API_KEY) — el código del usuario llama al LLM managed
-// sin su propia key. Excluye chat runtimes (chat-openai/ghostyclaw/openclaw)
-// que tienen su propia auth de provider. Las cajas base (python/ubuntu/etc)
-// van por createSandbox (raw) — wiring pendiente, ver memoria.
-// Retirado el 14-dic-2026 (fin de la inferencia de EasyBits): ya no se inyecta nada.
-const COMPUTE_AUTOINJECT_TEMPLATES = new Set<SandboxTemplate>([]);
 
 // Templates que sirven un escritorio noVNC en :6080. createAgent auto-expone ese
 // puerto al terminar el bring-up y guarda la URL pública en Agent.desktopUrl, así
@@ -1366,8 +1357,6 @@ export async function destroySandbox(
     const { saveCodexBeforeDestroy } = await import("./codexAuth");
     await saveCodexBeforeDestroy(ctx, sandboxId);
   }
-  // eb.compute: revocar las virtual keys del sandbox (fire-and-forget).
-  void revokeSandboxKeys(sandboxId);
   // asOperator: solo flujos deliberados de plataforma (releasePermanent,
   // rollback de billing) pueden matar una caja Protected. El path MCP/agente
   // NUNCA pasa asOperator → un agente/leaked key recibe 403 en cajas protegidas.
@@ -1389,7 +1378,7 @@ export async function destroySandbox(
   // Cierra el intervalo de telemetría. DESPUÉS del callHost a propósito: si el
   // destroy fue rechazado (403 en una caja protegida) la caja sigue viva, y una
   // sesión cerrada por error no se repara nunca — el reconciliador solo mira las
-  // ABIERTAS. Fire-and-forget como el revokeSandboxKeys de arriba: si esto falla,
+  // ABIERTAS. Fire-and-forget: si esto falla,
   // el reconciliador la cierra en el siguiente barrido.
   void closeSandboxSession(sandboxId, "destroy");
   return result;
@@ -3527,9 +3516,8 @@ const EASYBITS_MINTING_TEMPLATES = new Set<string>([
   "codex-worker",
   "gemini-worker",
   "ghosty-gc",
-  // ghosty-lite: la EASYBITS_API_KEY es a la vez su cerebro (provider `easybits` →
-  // proxy medido) y su acceso al MCP. Sin ella arranca mudo Y sin LLM, así que se
-  // mintea igual que un worker de flota.
+  // ghosty-lite: la EASYBITS_API_KEY es su acceso al MCP (su cerebro es la llave del
+  // proveedor del dueño); se mintea igual que un worker de flota.
   "ghosty-lite",
 ]);
 
@@ -3638,12 +3626,6 @@ async function bringUpAgentRuntime(
 }> {
   const { sandboxId, template, tpl, env, protocol, port, messagePath } = args;
   await waitUntilRunning(ctx, sandboxId, { timeoutMs: 30_000 });
-  // eb.compute: inyecta una ComputeKey como OPENAI_API_KEY para que el
-  // código del agente llame al LLM managed sin traer su propia key.
-  // Acotado a harnesses de EJECUCIÓN DE CÓDIGO — los chat runtimes
-  // (chat-openai/ghostyclaw/openclaw) tienen su propia auth de LLM y no
-  // deben ser redirigidos al gateway. BYOK gana (skip si ya hay key).
-  void COMPUTE_AUTOINJECT_TEMPLATES; // eb.compute retirado (14-dic-2026): sin ComputeKey.
   const ep = await startAgent(ctx, sandboxId, {
     env,
     port: tpl.agent?.port,
@@ -4120,9 +4102,7 @@ type BrandConfig = {
   prompt: string;
   /**
    * "provider/model" por default de la marca, cuando el caller no pide uno.
-   * Sin esto todo caía en `anthropic/MANAGED_MODEL` — que para una marca cuyo
-   * cerebro es el proxy medido de EasyBits significaba exigir una llave de
-   * Anthropic que no usa.
+   * Sin esto todo caía en `anthropic/MANAGED_MODEL`.
    */
   defaultModel?: string;
   envBuilder: (hostKey: string, isOAuth: boolean) => Record<string, string>;
@@ -4217,14 +4197,9 @@ const BRAND_DEFAULTS: Record<string, BrandConfig> = {
     // sistema no entra por env (usa .goosehints horneado). Sin canal WhatsApp: se habla
     // por /message (ACP) o por WebSocket desde un editor.
     //
-    // Cerebro = provider declarativo `easybits` horneado en el fork
-    // (crates/goose-providers/src/declarative/definitions/easybits.json): OpenAI-compatible
-    // contra el proxy MEDIDO /api/v2/llm/v1, con api_key_env = EASYBITS_API_KEY. Esa es la
-    // gracia: UNA llave —la del DUEÑO, no la de la casa— es a la vez su LLM (se descuenta de
-    // SUS tokens) y su MCP. Antes iba con GHOSTY_PROVIDER=anthropic + la llave de Fly
-    // (SANDBOX_HOST_ANTHROPIC_KEY): consumo de la casa, sin techo y sin medir.
-    // La llave la resuelve/mintea injectEasybitsAccess (ghosty-lite está en los dos sets).
-    // BYOK sigue disponible: model "deepseek/…" + providerKey → off-meter.
+    // Cerebro = la llave del proveedor del dueño (BYOK). Hasta el 14-dic-2026 el default era
+    // el provider `easybits` (proxy medido /api/v2/llm/v1), ya retirado. La EASYBITS_API_KEY
+    // (MCP) la resuelve/mintea injectEasybitsAccess.
     template: "ghosty-lite",
     name: "Ghosty Lite",
     prompt: "",
@@ -4312,9 +4287,6 @@ export async function spawnAutonomous(
   // (only anthropic supported today). Throw clear error otherwise.
   let providerKey = params.providerKey?.trim();
   let isOAuth = params.providerKeyKind === "oauth";
-  // `easybits` no es un proveedor con llave propia: el cerebro pega al proxy medido con
-  // la EASYBITS_API_KEY del dueño, que resuelve/mintea injectEasybitsAccess más abajo.
-  // Sin este corto-circuito caería en el throw de "requires the user to save their API key".
   if (provider === "easybits") {
     // El cerebro `easybits` era el proxy medido, retirado el 14-dic-2026.
     throw new Error(`Provider "easybits" retirado. ${LLM_RETIRED_MESSAGE}`);
@@ -4370,8 +4342,6 @@ export async function spawnAutonomous(
   if (cfg.template === "ghosty-lite") {
     // El proveedor del "provider/model" pedido, en el nombre que entiende el binario.
     const GHOSTY_PROVIDERS: Record<string, string> = {
-      // `easybits` = provider declarativo horneado en el fork → proxy medido.
-      easybits: "easybits",
       anthropic: "anthropic",
       openai: "openai",
       deepseek: "custom_deepseek",

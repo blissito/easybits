@@ -134,8 +134,8 @@ ${sections}
 ## Precios
 
 En MXN. Plan gratuito (Byte) con 100 MB, 1 caja (4 agentes Ghosty o 1 agente ACP propio) y 3 bases de datos. Mega $499/mes
-(promo $299) y Tera $2,490/mes amplían almacenamiento, cajas concurrentes y tokens LLM
-incluidos. Hosting gestionado por cotización (soporte@easybits.cloud). Detalle en ${BASE}/planes.
+(promo $299) y Tera $2,490/mes amplían almacenamiento y cajas concurrentes. EasyBits no vende
+tokens de IA: tus agentes usan la llave de tu proveedor. Hosting gestionado por cotización (soporte@easybits.cloud). Detalle en ${BASE}/planes.
 
 ## Contacto
 
@@ -200,7 +200,8 @@ ${rest}
 ## Pricing
 
 In MXN. Free plan (Byte): 100 MB, 1 box (4 Ghosty agents or 1 own ACP agent), 3 databases. Mega $499/month (promo $299) and
-Tera $2,490/month add storage, concurrent sandboxes and included LLM tokens. Managed hosting
+Tera $2,490/month add storage and concurrent sandboxes. EasyBits does not sell AI tokens: your
+agents use your own provider key. Managed hosting
 is quoted per project (soporte@easybits.cloud). Details at ${BASE}/planes.
 
 ## Contact

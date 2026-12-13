@@ -13,11 +13,11 @@
  */
 import { db } from "../app/.server/db";
 import { getStripe } from "../app/.server/stripe";
-import { computeRealCostUsd, LLM_PROXY_DEFAULTS } from "../app/lib/credits";
+import { computeRealCostUsd } from "../app/lib/credits";
 
 const allTrials = process.argv.includes("--all-trials");
 const stripe = getStripe();
-const MXN = LLM_PROXY_DEFAULTS.usdToMxn;
+const MXN = 18; // MXN por USD (antes vivía en LLM_PROXY_DEFAULTS, retirado 14-dic-2026)
 
 // ── 1. Trials en Stripe ───────────────────────────────────────────────────────
 type Trial = { customer: string; plan: string; status: string; trialEnd: Date; email?: string };

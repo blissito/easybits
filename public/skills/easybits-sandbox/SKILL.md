@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs curl or any HTTP client, network access to https://www.easybits.cloud and an EasyBits API key
 metadata:
   author: easybits
-  version: "1.4"
+  version: "1.5"
 ---
 
 # Drive an EasyBits sandbox
@@ -55,7 +55,7 @@ the platform, not by you):
 | `claude-code` | agent | Claude Agent SDK loop; per-token billing. |
 | `goose` | agent | goose (AAIF), coding agent with native ACP. |
 | `ghostyclaw` | agent | Always-on Ghosty daemon (WhatsApp, Slack, Telegram) with Docker and admin-api. |
-| `ghosty-lite` | agent | Lightweight Rust ACP agent, multi-provider; your EasyBits key can be its brain. |
+| `ghosty-lite` | agent | Lightweight Rust ACP agent, multi-provider; its brain is your own provider key (DeepSeek, Anthropic, OpenAI) or your Claude subscription. |
 | `open-ghosty` | agent | Ghosty on open models, SSE web chat. |
 | `lang-ghosty` | agent | Ghosty on LangChain, SSE web chat. |
 | `rust-ghosty` | agent | DeepSeek-first Ghosty (CodeWhale/Rust) with SSE web chat and WhatsApp. |

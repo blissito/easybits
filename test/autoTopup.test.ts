@@ -70,14 +70,8 @@ describe("findPackById", () => {
     expect(p!.amount).toBeGreaterThan(0);
   });
 
-  it("resuelve un pack de tokens", () => {
-    const p = findPackById("llm_5m");
-    expect(p).toMatchObject({
-      bucket: "tokens",
-      type: "llm_token_pack",
-      amount: 5_000_000,
-      priceMxn: 279,
-    });
+  it("los packs de tokens ya no existen (retirados 14-dic-2026)", () => {
+    expect(findPackById("llm_5m")).toBeNull();
   });
 
   it("devuelve null para id desconocido", () => {
@@ -97,7 +91,7 @@ describe("maybeAutoTopup", () => {
 
   it("bucket equivocado → libera lock, no cobra", async () => {
     lockWon();
-    userWith({ packId: "llm_5m" }); // pack de tokens (retirado)
+    userWith({ packId: "web_400" }); // pack web
     await maybeAutoTopup("u1", "credits"); // pero se agotaron créditos
     expect(mockPiCreate).not.toHaveBeenCalled();
     expect(mockCreditPack).not.toHaveBeenCalled();

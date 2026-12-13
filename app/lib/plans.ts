@@ -31,8 +31,6 @@ export interface PlanConfig {
   storageGB: number;
   /** AI generations per month (null = unlimited) */
   aiGenerationsPerMonth: number | null;
-  /** LLM proxy tokens incluidos (GhostyCode). Byte=5M promo junio 2026 (one-time, no recarga); Mega=10M/mes, Tera=50M/mes. */
-  llmTokensIncluded: number;
   /** Max concurrent ACTIVE sandboxes (running/starting). Enforced in createSandbox. */
   concurrentSandboxes: number;
   /** Max sandbox session length in seconds (TTL window). Mega 4h, Tera 24h. Enforced in create/extend. */
@@ -51,7 +49,6 @@ export const PLANS: Record<PlanKey, PlanConfig> = {
     price: 0,
     storageGB: 0.1,
     aiGenerationsPerMonth: PLAN_CREDITS.Byte,
-    llmTokensIncluded: 5_000_000, // 5M tokens gratis — promo junio 2026, una sola vez (no recarga). Cierre: BYTE_PROMO_END en llmTokenLimit.ts
     concurrentSandboxes: 1, // Byte = 1 sola caja (free tier). Mega=2, Tera=5.
     maxSandboxTtlSeconds: 3600,
     maxSandboxSize: "s",
@@ -77,7 +74,6 @@ export const PLANS: Record<PlanKey, PlanConfig> = {
     promoLabel: "Promoción",
     storageGB: 10,
     aiGenerationsPerMonth: PLAN_CREDITS.Mega,
-    llmTokensIncluded: 10_000_000, // 10M tokens/mes — ~39% del precio a costo real DeepSeek
     concurrentSandboxes: 2,
     maxSandboxTtlSeconds: 14400,
     maxSandboxSize: "l",
@@ -85,7 +81,6 @@ export const PLANS: Record<PlanKey, PlanConfig> = {
     features: [
       "10 GB de almacenamiento",
       `${formatCredits(PLAN_CREDITS.Mega)} créditos AI/mes incluidos`,
-      "10M tokens LLM/mes para tus agentes",
       "Todo lo de Byte",
       "10 bases de datos",
       "2 cajas: hasta 8 agentes Ghosty o 2 agentes propios (ACP) · sesiones de 4h · kernel Python + URLs públicas",
@@ -102,7 +97,6 @@ export const PLANS: Record<PlanKey, PlanConfig> = {
     price: 2490,
     storageGB: 100,
     aiGenerationsPerMonth: PLAN_CREDITS.Tera,
-    llmTokensIncluded: 50_000_000, // 50M tokens/mes — ~39% del precio a costo real DeepSeek
     concurrentSandboxes: 5, // 5 cajas / 20 agentes — bajado de 10 para proteger margen (add-on $299/caja para más)
     maxSandboxTtlSeconds: 86400,
     maxSandboxSize: "xl",
@@ -110,7 +104,6 @@ export const PLANS: Record<PlanKey, PlanConfig> = {
     features: [
       "100 GB de almacenamiento",
       `${formatCredits(PLAN_CREDITS.Tera)} créditos AI/mes incluidos`,
-      "50M tokens LLM/mes para tus agentes",
       "Todo lo de Mega",
       "20 bases de datos",
       "5 cajas: hasta 20 agentes Ghosty o 5 agentes propios (ACP) · sesiones de 24h",
@@ -332,23 +325,6 @@ export const GENERATION_PACKS: GenerationPack[] = [
   },
 ];
 
-// ─── LLM Token Packs ─────────────────────────────────────────────────────
-// Costo real DeepSeek V4 Pro (oficial post-31-may-2026): $0.435 in / $0.870 out
-// USD/1M ≈ $11.7 MXN/1M blended 50/50 (a 18 MXN/USD). Curva plana — DeepSeek no
-// da descuento por volumen, así que el margen se mantiene constante por pack.
-
-export interface LlmTokenPack {
-  id: string;
-  /** Tokens incluidos (ej. 5_000_000 = 5M) */
-  tokens: number;
-  /** Precio único en MXN (sin diferenciación por plan) */
-  price: number;
-  /** Highlight visual */
-  featured?: boolean;
-  /** Short description */
-  description?: string;
-}
-
 /**
  * Pack del toolset `web`. Unidad = consulta (1 página leída, 1 búsqueda,
  * 1 registro extraído, 1 página rastreada). Add-on para cualquier plan, sin
@@ -369,15 +345,15 @@ export const WEB_PACKS: WebPack[] = [
 ];
 
 /**
- * Resolved pack descriptor — unified view over GENERATION_PACKS / LLM_TOKEN_PACKS / WEB_PACKS.
+ * Resolved pack descriptor — unified view over GENERATION_PACKS / WEB_PACKS.
  * `bucket` is derived here so callers (auto-topup) never store it.
  */
 export interface ResolvedPack {
   id: string;
-  bucket: "credits" | "tokens" | "web";
+  bucket: "credits" | "web";
   /** Stripe metadata type */
-  type: "generation_pack" | "llm_token_pack" | "web_pack";
-  /** Amount credited to the matching bonus bucket (créditos escalados o tokens). */
+  type: "generation_pack" | "web_pack";
+  /** Amount credited to the matching bonus bucket (créditos escalados o consultas web). */
   amount: number;
   /** Precio plano en MXN (sin diferenciación por plan). */
   priceMxn: number;
@@ -395,16 +371,6 @@ export function findPackById(packId: string): ResolvedPack | null {
       priceMxn: credit.promoPrice ?? credit.prices.Byte,
     };
   }
-  const token = LLM_TOKEN_PACKS.find((p) => p.id === packId);
-  if (token) {
-    return {
-      id: token.id,
-      bucket: "tokens",
-      type: "llm_token_pack",
-      amount: token.tokens,
-      priceMxn: token.price,
-    };
-  }
   const web = WEB_PACKS.find((p) => p.id === packId);
   if (web) {
     return { id: web.id, bucket: "web", type: "web_pack", amount: web.queries, priceMxn: web.price };
@@ -412,30 +378,3 @@ export function findPackById(packId: string): ResolvedPack | null {
   return null;
 }
 
-export const LLM_TOKEN_PACKS: LlmTokenPack[] = [
-  {
-    id: "llm_5m",
-    tokens: 5_000_000,
-    price: 279,
-    description: "Perfecto para probar el proxy LLM en desarrollo",
-  },
-  {
-    id: "llm_10m",
-    tokens: 10_000_000,
-    price: 549,
-    description: "Ideal para agentes que usan GhostyCode a diario",
-  },
-  {
-    id: "llm_50m",
-    tokens: 50_000_000,
-    price: 2749,
-    featured: true,
-    description: "Para equipos con múltiples agentes en producción",
-  },
-  {
-    id: "llm_100m",
-    tokens: 100_000_000,
-    price: 5499,
-    description: "Volumen pesado — pipelines, CI/CD con LLM, crawling",
-  },
-];

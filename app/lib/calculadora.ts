@@ -9,7 +9,6 @@
 import {
   effectivePrice,
   GENERATION_PACKS,
-  LLM_TOKEN_PACKS,
   PLANS,
   WEB_PACKS,
   type PlanKey,
@@ -47,8 +46,6 @@ export type CalcInputs = {
   reels: number;
   /** Minutos de voz al mes. */
   voiceMinutes: number;
-  /** Tokens LLM al mes por el proxy (en millones). */
-  llmMillions: number;
   /** Apps hospedadas: tier → cantidad. */
   hosting: Partial<Record<TierKey, number>>;
   /** Storage esperado en GB. */
@@ -63,7 +60,6 @@ export const DEFAULT_CALC: CalcInputs = {
   images: 0,
   reels: 0,
   voiceMinutes: 0,
-  llmMillions: 0,
   hosting: {},
   storageGb: 0,
 };
@@ -129,7 +125,6 @@ const WEB_PACK_LIST: Pack[] = WEB_PACKS.map((p) => ({ id: p.id, units: p.queries
 const CREDIT_PACK_LIST: Pack[] = GENERATION_PACKS
   .filter((p) => !p.recipe) // los temáticos son cosméticos
   .map((p) => ({ id: p.id, units: p.generations, price: p.promoPrice ?? p.prices.Byte }));
-const LLM_PACK_LIST: Pack[] = LLM_TOKEN_PACKS.map((p) => ({ id: p.id, units: p.tokens, price: p.price }));
 
 export function creditsFor(i: CalcInputs): number {
   return i.docs * COST_DOC + i.images * COST_IMAGE + i.reels * COST_REEL_HTML + i.voiceMinutes * COST_VOICE_MINUTE;
@@ -179,19 +174,6 @@ export function computeRunCost(i: CalcInputs): CalcResult {
     lines.push({ key: "credits", label: "Créditos de generación", detail: fmtPicks(r.picks, "cr"), mxn: r.mxn });
   }
 
-  // Tokens LLM
-  const tokens = Math.round(i.llmMillions * 1_000_000);
-  const tokenExcess = Math.max(0, tokens - plan.llmTokensIncluded);
-  if (tokenExcess > 0) {
-    const r = cheapestPacks(tokenExcess, LLM_PACK_LIST);
-    lines.push({
-      key: "llm",
-      label: "Tokens LLM",
-      detail: r.picks.map((p) => `${p.qty} × pack ${p.pack.units / 1_000_000}M`).join(" + "),
-      mxn: r.mxn,
-    });
-  }
-
   // Hosting
   for (const key of SELLABLE_TIERS) {
     const n = i.hosting[key] ?? 0;
@@ -233,7 +215,7 @@ export function computeRunCost(i: CalcInputs): CalcResult {
 
 // ── URL ─────────────────────────────────────────────────────────────────
 const KEYS: (keyof Omit<CalcInputs, "plan" | "hosting">)[] = [
-  "agents", "webQueries", "docs", "images", "reels", "voiceMinutes", "llmMillions", "storageGb",
+  "agents", "webQueries", "docs", "images", "reels", "voiceMinutes", "storageGb",
 ];
 
 export function serializeCalc(i: CalcInputs): URLSearchParams {

@@ -2666,11 +2666,9 @@ export class EasybitsClient {
   //   const { url } = await sbx.exposePort(3000);
   //   await sbx.destroy();
   /**
-   * eb.compute — LLM managed (Gemini/GPT/Claude) cobrado por token contra tus
-   * créditos. No traes key de proveedor: usas tu API key de EasyBits.
-   *
-   *   const json = await eb.compute.prompt("Clasifica este ticket...");
-   *   const r = await eb.compute.chat({ model: "gemini-flash", messages: [...] });
+   * @deprecated Retirado el 14-dic-2026: EasyBits ya no vende inferencia. El
+   * endpoint responde 410 (`llm_proxy_retired`). Llama a tu proveedor de modelos
+   * con tu propia llave.
    */
   get compute() {
     const req = <T>(path: string, opts?: RequestInit) => this.request<T>(path, opts);

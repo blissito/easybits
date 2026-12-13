@@ -144,6 +144,8 @@ Y eso es todo. Subiste datos, los analizaste y sacaste una gráfica sin instalar
 
 ¿No sabes pandas? No importa. Puedes pedirle a un modelo que escriba el código y solo correrlo:
 
+> Nota (14-dic-2026): `eb.compute` se retiró porque EasyBits ya no vende tokens de IA. Pide el código a tu proveedor de modelos con tu propia llave y córrelo igual con `sbx.runCell`.
+
 ```ts
 const codigo = await eb.compute.prompt(
   "Escribe SOLO código Python (sin explicaciones) que lea 'ventas.csv' con " +

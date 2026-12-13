@@ -7,6 +7,9 @@ Aviso enviado a toda la base (47 cuentas, 13-dic-2026, correo «EasyBits está m
 - **Fase 2 a medias**: `ghosty-lite` sin llave → 400 (default ahora DeepSeek BYOK); provider `easybits` → error; `ghosty-gc` sólo con `DEEPSEEK_API_KEY` del dueño; default de `agent_create` (MCP) = `rust-ghosty`; regalo de tokens de Sitios apagado. Falta migrar los 3 agentes `ghosty-gc`.
 - Decisión de bliss (13-dic): el motor `easybits` (Haiku con OAuth de la plataforma) se queda para Sitios y el piloto de crons.
 
+- **13-dic, fases 2–5 hechas**: borrados los 3 agentes `ghosty-gc` (sus 11 cajas ya no existían en el host); fuera el código de tokens (`llmTokenLimit`, `llmProxyBilling`, `compute/gateway`, `LLMUsageCard`, packs `LLM_TOKEN_PACKS`, `llmTokensIncluded`, precios de proxy/compute, contador de tokens del editor de Sitios, columna del admin, calculadora y planes); los `exec` de sandbox ya no inyectan `OPENAI_API_KEY`; docs ES/EN, OpenAPI, skills (easybits-agent 1.4, easybits-mcp 1.3, easybits-sandbox 1.5, easybits 1.13), curso y blogs al día. SDK: `eb.compute` marcado `@deprecated` (sin publicar). Los campos `llmTokens*` siguen en Prisma.
+- Pendiente manual: `npm run skills:publish`, publicar SDK si se quiere el aviso en npm, PR #22 de ghostycode.
+
 ## Estado medido (13-dic-2026)
 - `llm.proxy` (proxy `/api/v2/llm`): último uso de un cliente 24-oct (alberto@ideashappy.com). Cero llamadas en nov–dic.
 - `compute.chat` (ComputeKey auto-inyectada en sandboxes): último uso 17-sep.

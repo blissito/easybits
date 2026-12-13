@@ -3,7 +3,7 @@ import { BrutalElement } from "~/components/common/BrutalElement";
 import { BrutalButton } from "~/components/common/BrutalButton";
 import { TextBlurEffect } from "~/components/TextBlurEffect";
 import { FLEET_BOX } from "~/lib/hostingCatalog";
-import { GENERATION_PACKS, LLM_TOKEN_PACKS, WEB_PACKS } from "~/lib/plans";
+import { GENERATION_PACKS, WEB_PACKS } from "~/lib/plans";
 
 /**
  * Hosting y consumo, públicos. Vivían solo detrás del login (/dash/packs), así
@@ -79,7 +79,7 @@ export const HostingAndUsage = () => (
         </p>
       </TextBlurEffect>
 
-      <div className="mt-12 lg:mt-16 grid gap-6 md:grid-cols-3">
+      <div className="mt-12 lg:mt-16 grid gap-6 md:grid-cols-2">
         <PackColumn
           title="Consultas web"
           note="Buscar, leer y extraer de internet."
@@ -98,16 +98,6 @@ export const HostingAndUsage = () => (
             id: p.id,
             label: `${p.generations.toLocaleString("es-MX")} créditos`,
             price: p.promoPrice ?? p.prices.Byte,
-            featured: p.featured,
-          }))}
-        />
-        <PackColumn
-          title="Tokens de modelo"
-          note="Solo si prefieres no traer tus propias llaves."
-          items={LLM_TOKEN_PACKS.map((p) => ({
-            id: p.id,
-            label: `${(p.tokens / 1_000_000).toLocaleString("es-MX")}M tokens`,
-            price: p.price,
             featured: p.featured,
           }))}
         />

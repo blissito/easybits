@@ -61,14 +61,13 @@ export const getStripeCheckout = async (options: {
 };
 
 /**
- * Create a one-time checkout session for a generation or LLM token pack.
+ * Create a one-time checkout session for a generation or web pack.
  */
 export const createPackCheckout = async ({
   userId,
   email,
   packId,
   generations,
-  tokens,
   queries,
   priceMxn,
   type = "generation_pack",
@@ -78,30 +77,21 @@ export const createPackCheckout = async ({
   email: string;
   packId: string;
   generations?: number;
-  tokens?: number;
   /** Consultas del toolset web (type "web_pack"). */
   queries?: number;
   priceMxn: number;
-  /** "generation_pack" (default) | "llm_token_pack" | "web_pack" */
-  type?: "generation_pack" | "llm_token_pack" | "web_pack";
+  /** "generation_pack" (default) | "web_pack" */
+  type?: "generation_pack" | "web_pack";
   /** Si true: guarda la tarjeta off-session y activa auto-topup tras la compra. */
   autoTopup?: boolean;
 }) => {
-  if (type === "llm_token_pack") {
-    // Retirado el 14-dic-2026: ninguna superficie debe poder cobrar tokens.
-    throw new Error("Los paquetes de tokens de IA ya no están a la venta.");
-  }
-  const isLlm = (type as string) === "llm_token_pack";
   const isWeb = type === "web_pack";
-  const tokenCount = tokens ?? 0;
   const creditCount = generations ?? 0;
   const queryCount = queries ?? 0;
 
   const productName = isWeb
     ? `Pack Web de ${queryCount.toLocaleString("es-MX")} consultas`
-    : isLlm
-      ? `Pack de ${tokenCount.toLocaleString("es-MX")} tokens LLM`
-      : `Pack de ${creditCount} créditos AI`;
+    : `Pack de ${creditCount} créditos AI`;
 
   const metadata: Record<string, string> = {
     type,
@@ -110,8 +100,6 @@ export const createPackCheckout = async ({
   };
   if (isWeb) {
     metadata.queries = String(queryCount);
-  } else if (isLlm) {
-    metadata.tokens = String(tokenCount);
   } else {
     metadata.generations = String(creditCount);
   }

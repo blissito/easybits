@@ -116,11 +116,6 @@ export const action = async ({ request, params }: Route.ActionArgs) => {
 
 type Attached = { base64: string; ext: string; url: string; name: string };
 
-function fmtTokens(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
-  return String(n);
-}
 type Selection = { id: string; tag: string } | null;
 
 export default function SiteEditor() {
@@ -232,7 +227,6 @@ export default function SiteEditor() {
   const [pointing, setPointing] = useState(true);
   const pointingRef = useRef(pointing);
   pointingRef.current = pointing;
-  const [tokens, setTokens] = useState<{ remaining: number; limit: number } | null>(null);
   const [attached, setAttached] = useState<Attached | null>(null);
   // Móvil: una columna a la vez (chat | vista previa). En desktop van lado a lado.
   const [mobileTab, setMobileTab] = useState<"chat" | "preview">("chat");
@@ -273,11 +267,9 @@ export default function SiteEditor() {
       .then((r) => (r.ok ? r.json() : { messages: [] }))
       .then((d: {
         messages?: Array<{ role: string; text: string }>;
-        tokens?: { remaining: number; limit: number };
         activeTurn?: { turnId: string } | null;
         lastTurn?: { turnId: string; state: string; steps?: AgentStep[] } | null;
       }) => {
-        if (d.tokens) setTokens(d.tokens);
         // No pisar un turno que ya arrancó (el primer prompt se manda antes de
         // que llegue el historial).
         // Si esta pestaña ya mandó algo (el primer prompt sale antes del historial), manda ella.
@@ -593,11 +585,6 @@ export default function SiteEditor() {
           await attach();
           return;
         }
-        if (res.status === 402) {
-          setTokens((t) => (t ? { ...t, remaining: 0 } : { remaining: 0, limit: 0 }));
-          patch((p) => ({ ...p, quota: true, text: "Se acabaron tus tokens LLM." }));
-          return;
-        }
         if (!res.ok || !res.body) {
           const err = await res.json().catch(() => null);
           patch((p) => ({ ...p, text: `⚠️ ${err?.message || `Error ${res.status}`}` }));
@@ -612,8 +599,6 @@ export default function SiteEditor() {
         setBusy(false);
         setTurnDone(true);
         setPreviewKey((k) => k + 1);
-        // Saldo fresco tras el turno (el proxy medido ya descontó).
-        fetch(`/api/v2/sites/${site.id}/chat`).then((r) => (r.ok ? r.json() : null)).then((d) => d?.tokens && setTokens(d.tokens)).catch(() => {});
       }
     },
     [busy, selection, attached, site.id, consume, attach]
@@ -871,12 +856,6 @@ export default function SiteEditor() {
               {engines ? <ModelPill engines={engines} value={{ engine: engineNow, model: null }} onPick={changeEngine} busy={engineBusy} error={engineError} /> : engineLabel}
             </div>
           </div>
-          {tokens && (
-            <Link to="/dash/packs" title="Tokens LLM disponibles en tu cuenta"
-              className={`text-[10px] font-bold px-2 py-1 rounded-lg border-2 ${tokens.remaining > 0 ? "border-gray-200 text-gray-500" : "border-red-300 bg-red-50 text-red-600"}`}>
-              {fmtTokens(tokens.remaining)} tokens
-            </Link>
-          )}
         </header>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div

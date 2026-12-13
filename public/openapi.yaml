@@ -53,7 +53,7 @@ tags:
   - name: Sites
     description: Sitios del creador de sitios (/dash/sitios), estáticos y web apps.
   - name: Account
-    description: Identidad, uso y saldo de tokens LLM.
+    description: Identidad, uso, secretos y llaves de la cuenta.
   - name: Docs
     description: Documentación y catálogo de tools para agentes.
 
@@ -1699,7 +1699,8 @@ paths:
       description: |
         `env` es obligatorio (`{}` si el template no pide nada). Responde de inmediato con
         `status: building`; consulta `GET /agents/{id}` hasta `running` antes del primer mensaje.
-        Templates ACP: `ghosty-lite` (tu llave EasyBits como cerebro por default) y `goose`.
+        Templates ACP: `ghosty-lite` (el cerebro es la llave de tu proveedor en `env`, p. ej.
+        `DEEPSEEK_API_KEY`; sin ella responde 400) y `goose`.
       requestBody:
         required: true
         content:
@@ -3006,35 +3007,6 @@ paths:
           content:
             application/json:
               schema: { type: object, additionalProperties: true }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-
-  /api/v2/llm/balance:
-    get:
-      tags: [Account]
-      operationId: getLlmBalance
-      summary: Saldo de tokens LLM
-      description: Forma compatible con DeepSeek `/user/balance`.
-      responses:
-        "200":
-          description: Saldo.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  is_available: { type: boolean }
-                  plan: { type: string }
-                  balance_infos:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        currency: { type: string }
-                        total_balance: { type: string }
-                        total_balance_human: { type: string }
-                        granted_balance: { type: string }
-                        topped_up_balance: { type: string }
-                        used: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /api/v2/secrets:

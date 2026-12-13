@@ -5,7 +5,7 @@ license: MIT
 compatibility: Node 18+ for the stdio proxy (npx), network access to https://www.easybits.cloud and an EasyBits API key (Claude.ai uses OAuth instead)
 metadata:
   author: easybits
-  version: "1.2"
+  version: "1.3"
 ---
 
 # Connect the EasyBits MCP
@@ -22,7 +22,6 @@ groups so the agent loads only what it needs; the group goes in the path
 | Claude Code (HTTP) | `claude mcp add --transport http easybits https://www.easybits.cloud/api/mcp/core,sandbox --header "Authorization: Bearer $EASYBITS_API_KEY"` |
 | Cursor / VS Code / Windsurf / Codex | `mcp.json`: `{ "mcpServers": { "easybits": { "type": "streamable-http", "url": "https://www.easybits.cloud/api/mcp/core,sandbox", "headers": { "Authorization": "Bearer $EASYBITS_API_KEY" } } } }` |
 | Claude.ai / Cowork | Settings → Connectors → custom connector with `https://www.easybits.cloud/api/mcp/<groups>`; OAuth 2.1, no key |
-| Ghosty Code | preinstalled: `ghosty auth set --provider easybits --api-key $EASYBITS_API_KEY` |
 
 ## Groups
 

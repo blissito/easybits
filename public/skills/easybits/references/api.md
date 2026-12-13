@@ -31,7 +31,7 @@ Body: `{ template, timeoutSeconds?, suspendOnIdle?, hardTtlSeconds?, persistent?
 | `claude-code` | agent | Claude Agent SDK loop; per-token billing. |
 | `goose` | agent | goose (AAIF), coding agent with native ACP. |
 | `ghostyclaw` | agent | Always-on Ghosty daemon (WhatsApp, Slack, Telegram) with Docker and admin-api. |
-| `ghosty-lite` | agent | Lightweight Rust ACP agent, multi-provider; your EasyBits key can be its brain. |
+| `ghosty-lite` | agent | Lightweight Rust ACP agent, multi-provider; its brain is your own provider key (DeepSeek, Anthropic, OpenAI) or your Claude subscription. |
 | `open-ghosty` | agent | Ghosty on open models, SSE web chat. |
 | `lang-ghosty` | agent | Ghosty on LangChain, SSE web chat. |
 | `rust-ghosty` | agent | DeepSeek-first Ghosty (CodeWhale/Rust) with SSE web chat and WhatsApp. |
@@ -257,7 +257,7 @@ Invoices, quotes and reports are cheaper through the MCP tool `structured_doc` (
 
 ## Account
 
-### GET /account/usage → plan, storage, sandboxes, web queries, LLM tokens.
+### GET /account/usage → plan, storage, sandboxes, web queries.
 ### GET /account → user and plan.
 
 ## Errors
