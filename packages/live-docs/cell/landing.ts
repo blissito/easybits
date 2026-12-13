@@ -173,6 +173,7 @@ export function landingHtml(who?: Visitor): string {
   .cta:focus-visible, .ghost:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
   .price { margin:1.5em 0 0; font-size:clamp(11.5px, calc(var(--u) * .93), 14px); color:var(--muted); display:flex; flex-wrap:wrap; gap:.15em .55em; }
   .price b { color:var(--ink); font-weight:600; }
+  .price .plan-link { color:inherit; text-decoration:none; white-space:nowrap; border-bottom:1px dotted currentColor; } .price .plan-link:hover { color:var(--ink); }
   .price span { white-space:nowrap; }
 
   /* Maqueta: un contrato que se llena entre tres. Todo en em para que escale junto. */
@@ -290,7 +291,7 @@ export function landingHtml(who?: Visitor): string {
     ${who
       ? `<form method="post" action="/new" class="rise" style="--d:.18s"><button class="cta" type="submit"><span data-t="newdoc">${t.newdoc}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>`
       : `<a class="cta rise" style="--d:.18s" href="${GOOGLE}"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>`}
-    <p class="price rise" style="--d:.24s"><span><b data-t="p1a">${t.p1a}</b> <span data-t="p1b">${t.p1b}</span></span><span class="sep">·</span><span data-t="p2">${t.p2}</span><span class="sep">·</span><span data-t="p3">${t.p3}</span></p>
+    <p class="price rise" style="--d:.24s"><a class="plan-link" href="/plan"><b data-t="p1a">${t.p1a}</b> <span data-t="p1b">${t.p1b}</span></a><span class="sep">·</span><span data-t="p2">${t.p2}</span><span class="sep">·</span><span data-t="p3">${t.p3}</span></p>
   </div>
 
   <div class="stage rise" style="--d:.2s">
