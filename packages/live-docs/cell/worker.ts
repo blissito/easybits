@@ -22,7 +22,7 @@ import { normalizeBlock, newId, type Block } from "../src/blocks";
 // El editor del navegador (TipTap + Yjs), empaquetado por build.mjs.
 import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
 import { Docs } from "./doc-do";
-import { docInstance, userInstance, type Namespace } from "./instances";
+import { docInstance, userInstance, userKey, type Namespace } from "./instances";
 import { pageHtml } from "./page";
 import { docsHtml, landingHtml, planHtml } from "./landing";
 import { privacyHtml, termsHtml } from "./legal";
@@ -34,7 +34,7 @@ import { handleAgentMcp } from "./mcp";
 import ROBOTS from "./robots.webp";
 import PEOPLE from "./people.webp";
 import SCENE from "./scene.webp";
-import { canCreate, checkoutUrl, isPro, planUpdateFromEvent, portalUrl, verifyEvent, type BillingEnv, type Plan } from "./billing";
+import { canCreate, checkoutUrl, isPro, MAX_SEATS, planUpdateFromEvent, portalUrl, seatsOf, setSeats, verifyEvent, type BillingEnv, type Plan } from "./billing";
 import { accessFor, isAccess, type Access } from "../src/access";
 
 export { Docs };
@@ -133,6 +133,32 @@ const claimOwner = (env: Env, doc: string, u: string) =>
 
 /** Plan de cobro del usuario (en su instancia `user:<u>`) y cuántos documentos tiene. */
 const planOf = async (env: Env, u: string) => (await (await userInstance(env, u).fetch(new Request("http://do/user/plan"))).json()) as Plan;
+type Member = { email: string; u: string; addedAt: number };
+const teamOf = async (env: Env, owner: string) =>
+  ((await (await userInstance(env, owner).fetch(new Request("http://do/user/team"))).json()) as { members: Member[] }).members;
+const userPost = (env: Env, u: string, path: string, body: unknown, method = "POST") =>
+  userInstance(env, u).fetch(new Request(`http://do${path}`, { method, body: method === "DELETE" ? undefined : JSON.stringify(body) }));
+
+/**
+ * El plan que CUENTA para alguien: el suyo, o el de quien le paga en un equipo (si sigue Pro y lo tiene en
+ * su lista). Así cancelar o quitar a alguien le apaga el Pro al momento, sin copiar estados.
+ */
+async function effectivePlan(env: Env, u: string): Promise<Plan & { viaTeam?: boolean }> {
+  const own = await planOf(env, u);
+  if (isPro(own) || !own.teamOf) return own;
+  const owner = await planOf(env, own.teamOf);
+  if (!isPro(owner) || !(await teamOf(env, own.teamOf)).some((m) => m.u === u)) return own;
+  return { ...own, status: owner.status, periodEnd: owner.periodEnd, viaTeam: true };
+}
+
+/** Avisa por correo (lo manda EasyBits, firmado) que alguien te agregó a su equipo. */
+async function mailTeamInvite(env: Env, origin: string, to: string, from: string): Promise<boolean> {
+  const target = env.CALLBACK_URL ? new URL("/api/v2/live-docs/team-invite", env.CALLBACK_URL).href : "";
+  if (!target) return false;
+  const payload = JSON.stringify({ to, from, app: "FancyFiles", url: `${origin}/auth/google`, at: Date.now() });
+  const r = await fetch(target, { method: "POST", headers: { "content-type": "application/json", "x-eb-signature": await signBody(env.SECRET, payload) }, body: payload }).catch(() => null);
+  return !!r?.ok;
+}
 
 const session = (env: Env, req: Request) => verifySession(env.SECRET, cookie(req, SESSION_COOKIE));
 const html = (body: string, status = 200) =>
@@ -187,7 +213,7 @@ const app = {
       const origin = req.headers.get("origin");
       if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
       // Gratis hasta 3 documentos; para más, Pro.
-      if (!canCreate(await planOf(env, s.u))) return Response.redirect(`${publicOrigin(url)}/plan?limite=1`, 303);
+      if (!canCreate(await effectivePlan(env, s.u))) return Response.redirect(`${publicOrigin(url)}/plan?limite=1`, 303);
       return Response.redirect(await newDocFor(env, req, publicOrigin(url), s), 303);
     }
     // Borrar uno de MIS documentos: el documento, sus imágenes en EasyBits (sin blobs huérfanos) y la fila de la lista.
@@ -211,7 +237,51 @@ const app = {
     if (p === "/plan") {
       const s = await session(env, req);
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
-      return html(planHtml(s, await planOf(env, s.u), url.searchParams.has("limite")));
+      const own = await planOf(env, s.u);
+      const members = isPro(own) ? await teamOf(env, s.u) : [];
+      return html(planHtml(s, await effectivePlan(env, s.u), url.searchParams.has("limite"), { members, notice: url.searchParams.get("m") || "" }));
+    }
+    // Equipo: el dueño invita por correo a quien le paga Pro, lo quita, o cambia cuántos lugares paga.
+    if ((p === "/team/invite" || p === "/team/remove" || p === "/billing/seats") && req.method === "POST") {
+      const s = await session(env, req);
+      if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 303);
+      const origin = req.headers.get("origin");
+      if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
+      const back = (m: string) => Response.redirect(`${publicOrigin(url)}/plan?m=${encodeURIComponent(m)}`, 303);
+      const own = await planOf(env, s.u);
+      if (!isPro(own) || !own.subId) return back("Primero paga tus lugares.");
+      const form = await req.formData().catch(() => null);
+      const members = await teamOf(env, s.u);
+      const seats = seatsOf(own);
+      if (p === "/billing/seats") {
+        const want = Math.floor(Number(form?.get("seats")));
+        if (!(want >= 1 && want <= MAX_SEATS)) return back(`Elige entre 1 y ${MAX_SEATS} lugares.`);
+        if (want < members.length + 1) return back(`Tienes ${members.length} personas en tu equipo: quita a alguien antes de bajar a ${want} lugares.`);
+        if (want === seats) return back("");
+        try {
+          await setSeats(env, own.subId, want);
+        } catch (e) {
+          console.error("stripe seats", (e as Error).message);
+          return back("No se pudo cambiar en Stripe. Intenta en un momento.");
+        }
+        await userPost(env, s.u, "/user/plan", { seats: want });
+        return back(want > seats ? `Listo: ahora pagas ${want} lugares. Stripe cobra la diferencia prorrateada.` : `Listo: ahora pagas ${want} lugares.`);
+      }
+      const email = String(form?.get("email") || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return back("Escribe un correo válido.");
+      const mu = await userKey(email);
+      if (p === "/team/remove") {
+        await userPost(env, s.u, `/user/team?email=${encodeURIComponent(email)}`, null, "DELETE");
+        await userPost(env, mu, "/user/plan", { teamOf: null, ifTeamOf: s.u });
+        return back(`${email} ya no está en tu equipo.`);
+      }
+      if (mu === s.u) return back("Tú ya ocupas un lugar.");
+      if (members.some((m) => m.u === mu)) return back(`${email} ya está en tu equipo.`);
+      if (members.length + 1 >= seats) return back(`Ya ocupaste tus ${seats} lugares: agrega más para invitar a ${email}.`);
+      await userPost(env, s.u, "/user/team", { email, u: mu });
+      await userPost(env, mu, "/user/plan", { teamOf: s.u, teamOfName: s.name || s.email, email });
+      const sent = await mailTeamInvite(env, publicOrigin(url), email, s.name || s.email);
+      return back(sent ? `Le mandamos un correo a ${email}: con entrar con Google ya es Pro.` : `${email} ya es Pro: que entre con Google con ese correo.`);
     }
     if ((p === "/billing/checkout" || p === "/billing/portal") && req.method === "POST") {
       const s = await session(env, req);
@@ -225,7 +295,8 @@ const app = {
           return Response.redirect(await portalUrl(env, publicOrigin(url), plan.customerId), 303);
         }
         if (isPro(plan)) return Response.redirect(`${publicOrigin(url)}/plan`, 303);
-        return Response.redirect(await checkoutUrl(env, publicOrigin(url), s.u, { ...plan, email: plan.email || s.email }), 303);
+        const seats = Math.floor(Number((await req.formData().catch(() => null))?.get("seats"))) || 1;
+        return Response.redirect(await checkoutUrl(env, publicOrigin(url), s.u, { ...plan, email: plan.email || s.email }, seats), 303);
       } catch (e) {
         console.error("stripe", (e as Error).message);
         return html(`<p style="font:16px system-ui;padding:40px">No se pudo abrir el pago ahora. Intenta en un momento. <a href="/plan">Volver</a></p>`, 502);
@@ -254,7 +325,7 @@ const app = {
           return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: await ownerLink(env, publicOrigin(url), s, d.doc) };
         }),
       );
-      return html(docsHtml(s, items, await planOf(env, s.u)));
+      return html(docsHtml(s, items, await effectivePlan(env, s.u)));
     }
     // Search Console: comprueba que fancyfiles.app es nuestro (lo pide Google para verificar la marca del login).
     if (p === "/google670f639721f8e71f.html") return new Response("google-site-verification: google670f639721f8e71f.html", { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -389,7 +460,7 @@ const app = {
       // Como Veed: el plan gratis exporta con marca «Hecho con FancyFiles» y Pro exporta limpio. Cuenta el
       // plan del DUEÑO, así sus clientes también descargan limpio.
       const owner = (await docInstance(env, id).fetch(new Request(`${DO_ORIGIN}/owner?id=${id}`)).then((r) => r.json()).catch(() => ({}))) as { u?: string | null };
-      const clean = owner.u ? isPro(await planOf(env, owner.u)) : false;
+      const clean = owner.u ? isPro(await effectivePlan(env, owner.u)) : false;
       const payload = JSON.stringify({ doc: id, format, at: Date.now(), ...(clean ? {} : { brand: { text: "Hecho con FancyFiles", url: publicOrigin(url) } }) });
       const r = await fetch(target, {
         method: "POST",

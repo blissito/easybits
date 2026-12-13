@@ -249,3 +249,35 @@ export async function inviteFromCell(rawBody: string, signature: string | null) 
   });
   return service.inviteToDoc(record(d), { to: b.email, name: b.name, role: "edit", from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
 }
+
+/** Correos de «te agregaron a un equipo» por remitente y hora (tope anti-spam, como las invitaciones). */
+const teamInviteLog = new Map<string, number[]>();
+
+/**
+ * La app de la célula (firmada) avisa que alguien te pagó un lugar en su equipo (p. ej. FancyFiles Pro).
+ * EasyBits sólo manda el correo: quién paga y quién es Pro lo decide la app.
+ */
+export async function teamInviteFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { to: string; from?: string; app?: string; url: string; at: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Invitación vencida", 401);
+  const to = String(b.to || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw bad("Correo inválido");
+  if (!/^https:\/\//.test(String(b.url))) throw bad("Liga inválida");
+  const from = String(b.from || "Alguien").slice(0, 80);
+  const app = String(b.app || "Documentos vivos").slice(0, 40);
+  const now = Date.now();
+  const recent = (teamInviteLog.get(from) ?? []).filter((t) => now - t < 3_600_000);
+  if (recent.length >= 30) throw bad("Demasiadas invitaciones en una hora. Intenta más tarde.", 429);
+  teamInviteLog.set(from, [...recent, now]);
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
+<div style="max-width:520px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3">${esc(from)} te agregó a su equipo en ${esc(app)}</h1>
+<p style="margin:0 0 22px;font-size:15px;line-height:1.6">Ya tienes ${esc(app)} Pro: documentos sin límite y exportas sin marca de agua. Lo paga ${esc(from)}. Sólo entra con Google con este correo (<b>${esc(to)}</b>).</p>
+<a href="${esc(String(b.url))}" style="display:inline-block;background:#16130f;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:999px">Entrar a ${esc(app)}</a>
+<p style="margin:22px 0 0;color:#6b7280;font-size:12.5px;line-height:1.5">Si no esperabas este correo, ignóralo.</p>
+</div></body></html>`;
+  await sendTransactional({ to, subject: `${from} te agregó a su equipo en ${app}`, html });
+  return { ok: true };
+}

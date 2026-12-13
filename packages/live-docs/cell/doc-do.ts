@@ -36,7 +36,7 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "./drizzle/migrations";
 import * as schema from "./db/schema";
-import { alarms, checkpoints, docs, edits, invites, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
+import { alarms, checkpoints, docs, edits, invites, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
 import { clockInstance, docInstance, type HasState } from "./instances";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
@@ -715,16 +715,65 @@ export class Docs extends DurableObject<Env> {
     if (path === "/user/plan" && req.method === "GET") {
       const u = this.db.select().from(users).limit(1).get();
       const docsN = this.db.select({ n: count() }).from(userDocs).get()?.n ?? 0;
-      return json({ email: u?.email ?? null, customerId: u?.stripeCustomerId ?? null, subId: u?.subId ?? null, status: u?.subStatus ?? null, periodEnd: u?.periodEnd ?? null, docs: docsN });
+      const members = this.db.select({ n: count() }).from(teamMembers).get()?.n ?? 0;
+      return json({
+        email: u?.email ?? null,
+        customerId: u?.stripeCustomerId ?? null,
+        subId: u?.subId ?? null,
+        status: u?.subStatus ?? null,
+        periodEnd: u?.periodEnd ?? null,
+        docs: docsN,
+        seats: u?.seats ?? null,
+        members,
+        teamOf: u?.teamOf ?? null,
+        teamOfName: u?.teamOfName ?? null,
+      });
     }
     if (path === "/user/plan" && req.method === "POST") {
-      const b = (await req.json().catch(() => ({}))) as { customerId?: string; subId?: string; status?: string; periodEnd?: number | null };
+      const b = (await req.json().catch(() => ({}))) as {
+        customerId?: string;
+        subId?: string;
+        status?: string;
+        periodEnd?: number | null;
+        seats?: number;
+        teamOf?: string | null;
+        teamOfName?: string | null;
+        /** Sólo cambia `teamOf` si hoy apunta a este dueño (al quitarlo de un equipo, no pisa otro). */
+        ifTeamOf?: string;
+      };
       const set: Partial<typeof users.$inferInsert> = {};
       if (typeof b.customerId === "string") set.stripeCustomerId = b.customerId;
       if (typeof b.subId === "string") set.subId = b.subId;
       if (typeof b.status === "string") set.subStatus = b.status;
       if (b.periodEnd === null || typeof b.periodEnd === "number") set.periodEnd = b.periodEnd;
-      if (Object.keys(set).length) this.db.update(users).set(set).run();
+      if (typeof b.seats === "number") set.seats = b.seats;
+      if (b.teamOf !== undefined) {
+        const cur = this.db.select({ t: users.teamOf }).from(users).limit(1).get()?.t ?? null;
+        if (b.ifTeamOf === undefined || cur === b.ifTeamOf) {
+          set.teamOf = b.teamOf;
+          set.teamOfName = b.teamOf ? (b.teamOfName ?? null) : null;
+        }
+      }
+      if (!Object.keys(set).length) return json({ ok: true });
+      // Al invitado puede que aún no le exista la fila (nunca ha entrado): se crea con su correo.
+      const exists = this.db.select({ e: users.email }).from(users).limit(1).get();
+      if (exists) this.db.update(users).set(set).run();
+      else if (b.teamOf && typeof (b as { email?: string }).email === "string")
+        this.db.insert(users).values({ email: (b as { email?: string }).email!, createdAt: now, lastLoginAt: now, ...set }).run();
+      return json({ ok: true });
+    }
+    // Equipo del dueño: a quién le paga Pro.
+    if (path === "/user/team" && req.method === "GET") {
+      return json({ members: this.db.select().from(teamMembers).orderBy(teamMembers.addedAt).all() });
+    }
+    if (path === "/user/team" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { email?: string; u?: string };
+      if (!b.email || !b.u) return json({ error: "falta email" }, 400);
+      this.db.insert(teamMembers).values({ email: b.email, u: b.u, addedAt: now }).onConflictDoNothing().run();
+      return json({ ok: true });
+    }
+    if (path === "/user/team" && req.method === "DELETE") {
+      this.db.delete(teamMembers).where(eq(teamMembers.email, new URL(req.url).searchParams.get("email") || "")).run();
       return json({ ok: true });
     }
     if (path === "/user/docs" && req.method === "DELETE") {

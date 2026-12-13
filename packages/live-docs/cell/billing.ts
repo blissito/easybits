@@ -22,7 +22,18 @@ export interface Plan {
   /** Fin del periodo pagado (ms). */
   periodEnd: number | null;
   docs: number;
+  /** Lugares pagados (1 = sólo el dueño). */
+  seats?: number | null;
+  /** Personas del equipo del dueño (sin contarlo a él). */
+  members?: number;
+  /** Quién le paga Pro, si es parte de un equipo. */
+  teamOf?: string | null;
+  teamOfName?: string | null;
 }
+
+export const MAX_SEATS = 50;
+/** Lugares que tiene la suscripción (al menos 1, el dueño). */
+export const seatsOf = (p: Pick<Plan, "seats">) => Math.max(1, Number(p.seats) || 1);
 
 /** Pro: suscripción activa (o en prueba); con el cobro fallando, hasta que se acabe lo ya pagado. */
 export function isPro(p: Pick<Plan, "status" | "periodEnd">, now = Date.now()): boolean {
@@ -38,13 +49,15 @@ const stripe = (env: BillingEnv) => {
   return new Stripe(env.STRIPE_SECRET_KEY, { httpClient: Stripe.createFetchHttpClient(), apiVersion: "2023-10-16" as any });
 };
 
-export async function checkoutUrl(env: BillingEnv, origin: string, u: string, plan: Plan): Promise<string> {
+export async function checkoutUrl(env: BillingEnv, origin: string, u: string, plan: Plan, seats = 1): Promise<string> {
   const meta = { app: APP, u };
   const s = await stripe(env).checkout.sessions.create({
     mode: "subscription",
     line_items: [
       {
-        quantity: 1,
+        // Un lugar por persona; en el Checkout todavía se puede cambiar cuántos.
+        quantity: Math.min(MAX_SEATS, Math.max(1, Math.floor(seats) || 1)),
+        adjustable_quantity: { enabled: true, minimum: 1, maximum: MAX_SEATS },
         price_data: { currency: "mxn", unit_amount: PRICE_MXN * 100, recurring: { interval: "month" }, product_data: { name: "FancyFiles Pro" } },
       },
     ],
@@ -61,13 +74,22 @@ export async function checkoutUrl(env: BillingEnv, origin: string, u: string, pl
   return s.url;
 }
 
+/** Cambia los lugares de una suscripción viva; Stripe cobra o abona la diferencia prorrateada. */
+export async function setSeats(env: BillingEnv, subId: string, seats: number): Promise<void> {
+  const s = stripe(env);
+  const sub = await s.subscriptions.retrieve(subId);
+  const item = sub.items.data[0];
+  if (!item) throw new Error("La suscripción no tiene lugares");
+  await s.subscriptions.update(subId, { items: [{ id: item.id, quantity: seats }], proration_behavior: "create_prorations" });
+}
+
 export async function portalUrl(env: BillingEnv, origin: string, customerId: string): Promise<string> {
   const s = await stripe(env).billingPortal.sessions.create({ customer: customerId, return_url: `${origin}/plan`, locale: "es-419" as any });
   return s.url;
 }
 
 /** Lo que el webhook cambia en el plan de un usuario (`u`), o null si el evento no es de FancyFiles. */
-export type PlanUpdate = { u: string; set: Partial<Pick<Plan, "customerId" | "subId" | "status" | "periodEnd">> };
+export type PlanUpdate = { u: string; set: Partial<Pick<Plan, "customerId" | "subId" | "status" | "periodEnd" | "seats">> };
 
 export function planUpdateFromEvent(event: { type: string; data: { object: any } }): PlanUpdate | null {
   const o = event.data.object;
@@ -81,7 +103,17 @@ export function planUpdateFromEvent(event: { type: string; data: { object: any }
   if (event.type.startsWith("customer.subscription.")) {
     // Con API ≥ 2025-03 el periodo vive en cada item y no en la raíz.
     const end = o.current_period_end ?? o.items?.data?.[0]?.current_period_end;
-    return { u, set: { customerId: id(o.customer), subId: o.id, status: event.type.endsWith(".deleted") ? "canceled" : o.status, periodEnd: end ? end * 1000 : null } };
+    const qty = o.items?.data?.[0]?.quantity;
+    return {
+      u,
+      set: {
+        customerId: id(o.customer),
+        subId: o.id,
+        status: event.type.endsWith(".deleted") ? "canceled" : o.status,
+        periodEnd: end ? end * 1000 : null,
+        ...(typeof qty === "number" ? { seats: qty } : {}),
+      },
+    };
   }
   return null;
 }

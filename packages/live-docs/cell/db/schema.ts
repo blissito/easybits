@@ -132,6 +132,18 @@ export const users = sqliteTable("users", {
   subId: text("sub_id"),
   subStatus: text("sub_status"),
   periodEnd: integer("period_end"),
+  /** Lugares pagados (quantity de la suscripción): el dueño ocupa uno, el resto es para su equipo. */
+  seats: integer("seats"),
+  /** Si alguien más le paga: el `u` del dueño del equipo y su nombre (para «Pro por el equipo de X»). */
+  teamOf: text("team_of"),
+  teamOfName: text("team_of_name"),
+});
+
+/** Equipo del dueño (en SU instancia): a quién le paga Pro. El lugar lo da el correo; `u` = userKey(correo). */
+export const teamMembers = sqliteTable("team_members", {
+  email: text("email").primaryKey(),
+  u: text("u").notNull(),
+  addedAt: integer("added_at").notNull(),
 });
 
 /** Documentos de ese usuario (el índice para «Mis documentos»; el documento vive en `doc:<id>`). */

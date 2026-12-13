@@ -1,5 +1,5 @@
 import { MARK } from "./brand";
-import { FREE_DOCS, isPro, PRICE_MXN, type Plan } from "./billing";
+import { FREE_DOCS, isPro, MAX_SEATS, PRICE_MXN, seatsOf, type Plan } from "./billing";
 // Portada de FancyFiles (fancyfiles.app/). Una sola pantalla: nada se desplaza, todo escala con la
 // unidad --u (el menor entre ancho y alto del viewport). La maqueta es HTML + CSS + un guion corto de
 // JS: tres autores (uno es un agente) llenan un contrato a la vez y cada letra queda de su color.
@@ -528,19 +528,54 @@ export function docsHtml(who: Visitor, items: { doc: string; url: string; title:
 }
 
 /** Página del plan: gratis (cuántos documentos quedan) o Pro, con su botón para pagar o administrar el pago. */
-export function planHtml(who: Visitor, plan: Plan, limit: boolean): string {
+export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit: boolean, extra: { members?: { email: string }[]; notice?: string } = {}): string {
   const pro = isPro(plan);
   const until = plan.periodEnd ? new Date(plan.periodEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }) : "";
   const canceled = plan.status === "canceled";
-  const body = pro
-    ? `<span class="badge">Pro</span><h1>Tienes FancyFiles Pro</h1><p>Documentos sin límite. ${until ? `Tu plan se renueva el ${until}.` : ""}</p>
-       <form method="post" action="/billing/portal"><button class="cta ghost">Administrar pago o cancelar</button></form>`
-    : `${limit ? `<p class="warn">Ya usaste tus ${FREE_DOCS} documentos gratis. Pasa a Pro para crear más.</p>` : ""}
+  const members = extra.members ?? [];
+  const seats = seatsOf(plan);
+  const free = seats - 1 - members.length;
+  const notice = extra.notice ? `<p class="note">${escHtml(extra.notice)}</p>` : "";
+  const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const team = `<h2>Tu equipo <span>${members.length + 1} de ${seats} lugares</span></h2>
+       <ul class="team">
+         <li><i>${escHtml((who.name || who.email).slice(0, 1).toUpperCase())}</i><span>${escHtml(who.email)} <em>tú</em></span></li>
+         ${members
+           .map(
+             (m) => `<li><i>${escHtml(m.email.slice(0, 1).toUpperCase())}</i><span>${escHtml(m.email)}</span>
+           <form method="post" action="/team/remove"><input type="hidden" name="email" value="${escHtml(m.email)}"><button class="x" title="Quitar del equipo" aria-label="Quitar a ${escHtml(m.email)}">${X}</button></form></li>`,
+           )
+           .join("")}
+       </ul>
+       ${free > 0
+         ? `<form class="inv" method="post" action="/team/invite"><input type="email" name="email" required placeholder="correo@tuequipo.com" aria-label="Correo de la persona"><button class="cta sm">Invitar</button></form>
+            <p class="muted">Te quedan ${free} ${free === 1 ? "lugar" : "lugares"}. Con entrar con Google con ese correo, ya es Pro.</p>`
+         : `<p class="muted">Ocupaste todos tus lugares. Agrega más para invitar a alguien.</p>`}
+       <form class="seats" method="post" action="/billing/seats">
+         <label>Lugares que pagas</label>
+         <input type="number" name="seats" min="${Math.max(1, members.length + 1)}" max="${MAX_SEATS}" value="${seats}" aria-label="Lugares">
+         <button class="cta ghost sm">Cambiar</button>
+         <span class="muted">$${PRICE_MXN} MXN por lugar al mes</span>
+       </form>`;
+  const body = plan.viaTeam
+    ? `<span class="badge">Pro</span><h1>Eres Pro por el equipo de ${escHtml(plan.teamOfName || "alguien")}</h1>
+       <p>Documentos sin límite y exportas sin marca de agua. Lo paga ${escHtml(plan.teamOfName || "tu equipo")}; si te quita del equipo, vuelves al plan gratis.</p>`
+    : pro
+    ? `${notice}<span class="badge">Pro</span><h1>Tienes FancyFiles Pro</h1><p>Documentos sin límite. ${until ? `Tu plan se renueva el ${until}.` : ""}</p>
+       ${team}
+       <form method="post" action="/billing/portal"><button class="link">Administrar pago o cancelar</button></form>`
+    : `${notice}${limit ? `<p class="warn">Ya usaste tus ${FREE_DOCS} documentos gratis. Pasa a Pro para crear más.</p>` : ""}
        <span class="badge free">Tu plan hoy: Gratis</span><h1>Pásate a FancyFiles Pro</h1>
-       <p class="big"><b>$${PRICE_MXN} MXN</b> al mes</p>
-       <ul><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Tus clientes e invitados entran gratis</li><li>Agentes conectados por MCP</li><li>Cancelas cuando quieras</li></ul>
+       <p class="big"><b>$${PRICE_MXN} MXN</b> por persona al mes</p>
+       <ul><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Pagas por tu equipo y lo invitas desde aquí</li><li>Tus clientes e invitados entran gratis</li><li>Cancelas cuando quieras</li></ul>
        <p class="muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${canceled ? " Tu plan Pro anterior está cancelado." : ""}</p>
-       <form method="post" action="/billing/checkout"><button class="cta">Pasar a Pro</button></form>
+       <form method="post" action="/billing/checkout">
+         <div class="qty"><label for="seats">¿Cuántas personas?</label>
+           <input id="seats" type="number" name="seats" min="1" max="${MAX_SEATS}" value="1">
+           <span id="total">$${PRICE_MXN} MXN al mes</span></div>
+         <button class="cta">Pasar a Pro</button>
+       </form>
+       <script>(function(){var i=document.getElementById("seats"),t=document.getElementById("total");i.oninput=function(){var n=Math.max(1,Math.min(${MAX_SEATS},parseInt(i.value)||1));t.textContent="$"+(n*${PRICE_MXN}).toLocaleString("es-MX")+" MXN al mes"+(n>1?" · tú y "+(n-1)+(n===2?" persona":" personas"):"");};})();</script>
        ${plan.customerId ? `<form method="post" action="/billing/portal"><button class="link">Ver mis pagos</button></form>` : ""}`;
   return `<!doctype html>
 <html lang="es-MX">
@@ -571,6 +606,18 @@ export function planHtml(who: Visitor, plan: Plan, limit: boolean): string {
   .cta { width:100%; border:0; cursor:pointer; font:600 15px Geist, sans-serif; background:var(--ink); color:#fff; border-radius:999px; padding:.85em 1.25em; margin-top:.6em; }
   .cta:hover { background:#2b2620; } .cta.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); } .cta.ghost:hover { border-color:#d6d0c6; }
   .link { border:0; background:none; color:var(--muted); font:13.5px Geist, sans-serif; cursor:pointer; margin-top:.8em; width:100%; } .link:hover { color:var(--ink); }
+  h2 { font-size:16px; margin:1.6em 0 .6em; display:flex; justify-content:space-between; align-items:baseline; } h2 span { font-size:13px; font-weight:500; color:var(--muted); }
+  ul.team { gap:0; margin-bottom:.8em; } ul.team li { padding:.55em 0; display:flex; align-items:center; gap:.7em; border-top:1px solid var(--line); }
+  ul.team li:before { display:none; } ul.team li > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:14px; } ul.team em { font-style:normal; color:var(--muted); font-size:12.5px; }
+  ul.team i { width:30px; height:30px; border-radius:50%; background:#f1efe9; display:grid; place-items:center; font-style:normal; font-weight:600; font-size:13px; color:var(--soft); flex:none; }
+  .x { border:0; background:none; cursor:pointer; color:var(--muted); width:30px; height:30px; border-radius:8px; display:grid; place-items:center; } .x:hover { background:#fde8e8; color:#b42318; }
+  .x svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+  .inv { display:flex; gap:8px; } .inv input, .seats input, .qty input { font:15px Geist, sans-serif; border:1px solid var(--line); border-radius:999px; padding:.6em 1em; min-width:0; }
+  .inv input { flex:1; } .cta.sm { width:auto; margin-top:0; padding:.6em 1.1em; font-size:14px; }
+  .seats { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:1.2em; padding-top:1em; border-top:1px solid var(--line); } .seats label { font-size:14px; font-weight:500; }
+  .seats input, .qty input { width:5em; text-align:center; } .seats .muted { width:100%; margin:0; }
+  .qty { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:.4em 0 .4em; } .qty label { font-weight:500; } .qty span { color:var(--soft); font-size:14px; }
+  .note { background:#ecfdf3; color:#05603a; border-radius:12px; padding:.7em 1em; font-size:14px; margin:0 0 1.2em; }
   .back { display:block; text-align:center; margin-top:18px; color:var(--muted); font-size:13.5px; } .back:hover { color:var(--ink); }
 </style>
 </head>

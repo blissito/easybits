@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canCreate, isPro, planUpdateFromEvent } from "../cell/billing.ts";
+import { canCreate, isPro, planUpdateFromEvent, seatsOf } from "../cell/billing.ts";
 
 const plan = (o: object) => ({ email: null, customerId: null, subId: null, status: null, periodEnd: null, docs: 0, ...o });
 
@@ -42,4 +42,11 @@ test("galería: 2–4 imágenes en una línea", () => {
   assert.deepEqual(parseGallery("![a](https://x.y/1.png) ![b](https://x.y/2.png)"), [{ alt: "a", src: "https://x.y/1.png" }, { alt: "b", src: "https://x.y/2.png" }]);
   assert.equal(parseGallery("hola ![a](https://x.y/1.png) ![b](https://x.y/2.png)"), null);
   assert.deepEqual(blocksFromMarkdown("![a](https://x.y/1.png) ![b](https://x.y/2.png)").map((b) => b.type), ["gallery"]);
+});
+
+test("equipo: los lugares salen de la quantity de la suscripción", () => {
+  const upd = planUpdateFromEvent({ type: "customer.subscription.updated", data: { object: { id: "sub_1", customer: "cus_1", status: "active", metadata: { app: "fancyfiles", u: "abc" }, items: { data: [{ quantity: 5, current_period_end: 1900000000 }] } } } });
+  assert.equal(upd?.set.seats, 5);
+  assert.equal(seatsOf({ seats: null }), 1);
+  assert.equal(seatsOf({ seats: 5 }), 5);
 });
