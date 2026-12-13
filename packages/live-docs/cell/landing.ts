@@ -186,12 +186,18 @@ export function landingHtml(who?: Visitor): string {
   .avs { margin-left:auto; display:flex; }
   .avs span { width:2.35em; height:2.35em; margin-left:-.4em; border-radius:50%; border:.16em solid var(--card); display:grid; place-items:center; color:#fff; font-size:.82em; font-weight:600; }
   .avs svg { width:62%; height:62%; fill:#fff; }
+  /* Avatares reales: personas (people.webp, 2 caras) y el agente con su robot (robots.webp, 5×5). */
+  .avs .juan, .chip i.juan, .cur.juan b:before { background:url("/assets/people.webp") 0 0/200% 100% var(--juan); }
+  .avs .maria, .chip i.maria, .cur.maria b:before { background:url("/assets/people.webp") 100% 0/200% 100% var(--maria); }
+  .avs .bot, .chip i.bot, .cur.bot b:before { background:url("/assets/robots.webp") 75% 0/500% 500% #eef0ff; }
+  /* Portada del documento: la ilustración vive DENTRO de la maqueta, así no suma alto a la página. */
+  .cover { display:block; width:100%; height:10.5em; object-fit:cover; object-position:50% 92%; border-radius:.7em; margin:0 0 1em; border:1px solid var(--line); }
   .page { padding:1.5em 1.7em 1.1em; }
   .kick { margin:0; font-size:.68em; font-weight:500; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); }
   .page h2 { margin:.25em 0 .7em; font-size:1.42em; font-weight:600; letter-spacing:-.025em; }
   .chips { display:flex; flex-wrap:wrap; gap:.45em; margin-bottom:.9em; font-size:.76em; color:var(--soft); }
   .chip { display:inline-flex; align-items:center; gap:.45em; border:1px solid var(--line); border-radius:999px; padding:.22em .7em .22em .55em; white-space:nowrap; }
-  .chip i { width:.6em; height:.6em; border-radius:50%; }
+  .chip i { width:1.45em; height:1.45em; margin-left:-.25em; border-radius:50%; }
   .chip em { width:1.05em; height:1.05em; border-radius:50%; background:var(--ok); display:grid; place-items:center; }
   .chip em svg { width:70%; height:70%; fill:none; stroke:#fff; stroke-width:3.6; stroke-linecap:round; stroke-linejoin:round; }
   .row { display:flex; align-items:center; height:2.75em; border-top:1px solid var(--line); font-size:.95em; }
@@ -204,7 +210,8 @@ export function landingHtml(who?: Visitor): string {
   /* Cursor con nombre: ancho cero para que no empuje el texto. */
   .cur { position:relative; display:inline-block; width:0; height:1.25em; vertical-align:-.26em; }
   .cur:before { content:""; position:absolute; left:0; top:0; bottom:0; width:.13em; border-radius:1px; background:var(--c); }
-  .cur b { position:absolute; left:0; bottom:100%; background:var(--c); color:#fff; font-size:.68em; font-weight:600; line-height:1; padding:.32em .55em; border-radius:.5em .5em .5em 0; white-space:nowrap; }
+  .cur b { position:absolute; left:0; bottom:100%; display:flex; align-items:center; gap:.35em; background:var(--c); color:#fff; font-size:.68em; font-weight:600; line-height:1; padding:.2em .55em .2em .2em; border-radius:.5em .5em .5em 0; white-space:nowrap; }
+  .cur b:before { content:""; width:1.5em; height:1.5em; border-radius:50%; flex:none; }
   .cur.juan { --c:var(--juan); } .cur.maria { --c:var(--maria); } .cur.bot { --c:var(--bot); }
   .cur.idle:before { animation:blink 1.1s steps(1) 6; }
   @keyframes blink { 50% { opacity:0; } }
@@ -212,9 +219,9 @@ export function landingHtml(who?: Visitor): string {
   .hist .h { white-space:nowrap; font-weight:500; color:var(--soft); }
   .ticks { flex:1; min-width:0; height:1em; display:flex; align-items:center; gap:.12em; overflow:hidden; transition:opacity .35s; }
   .ticks i { flex:0 0 .2em; height:100%; border-radius:.1em; }
-  .ticks .juan, .chip .juan, .avs .juan { background:var(--juan); }
-  .ticks .maria, .chip .maria, .avs .maria { background:var(--maria); }
-  .ticks .bot, .chip .bot, .avs .bot { background:var(--bot); }
+  .ticks .juan { background:var(--juan); }
+  .ticks .maria { background:var(--maria); }
+  .ticks .bot { background:var(--bot); }
   .hash { font-family:"Geist Mono", ui-monospace, Menlo, monospace; font-size:.95em; white-space:nowrap; }
   .seal { width:1.25em; height:1.25em; flex:none; border-radius:50%; background:var(--ok); display:grid; place-items:center; transition:transform .35s cubic-bezier(.3,1.5,.5,1), opacity .25s; }
   .seal svg { width:68%; height:68%; fill:none; stroke:#fff; stroke-width:3.4; stroke-linecap:round; stroke-linejoin:round; }
@@ -255,6 +262,7 @@ export function landingHtml(who?: Visitor): string {
     footer .mx { display:none; }
   }
   /* Poco alto: se quita lo secundario antes que encoger la letra. */
+  @media (max-height: 800px) { .cover { display:none; } }
   @media (max-height: 620px) { .chips, .eyebrow { display:none; } h1 { margin-top:0; } }
   @media (max-height: 430px) { .kick, .hist, footer .mx { display:none; } .price { margin-top:1em; } }
 
@@ -290,9 +298,10 @@ export function landingHtml(who?: Visitor): string {
       <div class="bar">
         <span class="t" data-t="doc">${t.doc}</span>
         <span class="live"><i class="dot"></i><span data-t="writing">${t.writing}</span></span>
-        <span class="avs"><span class="juan">JP</span><span class="maria">ML</span><span class="bot">${SPARK}</span></span>
+        <span class="avs"><span class="juan"></span><span class="maria"></span><span class="bot"></span></span>
       </div>
       <div class="page">
+        <img class="cover" src="/assets/scene.webp" alt="" width="960" height="640">
         <p class="kick" data-t="kick">${t.kick}</p>
         <h2 data-t="h2">${t.h2}</h2>
         <div class="chips">

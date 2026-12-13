@@ -32,6 +32,8 @@ import { signBody, signTicket, ticketDoc, verifySession, verifyTicket, type Sess
 import { handleAgentMcp } from "./mcp";
 // 25 avatares de robot (una sola imagen 5×5 hecha con MAI Flash); cada agente nuevo toma uno al azar.
 import ROBOTS from "./robots.webp";
+import PEOPLE from "./people.webp";
+import SCENE from "./scene.webp";
 import { canCreate, checkoutUrl, isPro, planUpdateFromEvent, portalUrl, verifyEvent, type BillingEnv, type Plan } from "./billing";
 import { accessFor, isAccess, type Access } from "../src/access";
 
@@ -259,8 +261,8 @@ const app = {
     }
     if (p === "/") return new Response(landingHtml(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
 
-    if (p === "/assets/robots.webp")
-      return new Response(ROBOTS, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=31536000, immutable" } });
+    const IMGS: Record<string, ArrayBuffer | Uint8Array> = { "/assets/robots.webp": ROBOTS, "/assets/people.webp": PEOPLE, "/assets/scene.webp": SCENE };
+    if (IMGS[p]) return new Response(IMGS[p], { headers: { "content-type": "image/webp", "cache-control": "public, max-age=86400" } });
     if (p === "/assets/client.js")
       return new Response(CLIENT_JS, {
         headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" },
@@ -423,7 +425,9 @@ const app = {
         const body = (await req.json().catch(() => ({}))) as { name?: string };
         const name = String(body.name || "").trim().slice(0, 60) || "Agente";
         const jti = newId();
-        const robot = Math.floor(Math.random() * 25);
+        // El 7 (corazón) no se reparte: a bliss no le gustó.
+        const r24 = Math.floor(Math.random() * 24);
+        const robot = r24 >= 7 ? r24 + 1 : r24;
         const r = await toDo(env, `/agents?id=${id}`, admin, req, { method: "POST", body: JSON.stringify({ jti, name, by: t.name || t.sub, robot }) });
         if (!r.ok) return r;
         const exp = Math.floor(Date.now() / 1000) + 365 * 86400;

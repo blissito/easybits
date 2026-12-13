@@ -4,7 +4,7 @@
 // agente) suele tener su propio bloque, así que no hay conflicto que resolver.
 // Puro y sin imports: lo prueban los tests de node y lo usa el DO.
 
-export const BLOCK_TYPES = ["p", "h1", "h2", "h3", "li", "ol", "todo", "quote", "code", "hr", "table", "img"] as const;
+export const BLOCK_TYPES = ["p", "h1", "h2", "h3", "li", "ol", "todo", "quote", "code", "hr", "table", "img", "gallery"] as const;
 
 /**
  * `![texto alterno](https://…)` en una línea sola: un bloque de imagen. El ancho en píxeles va como en
@@ -16,6 +16,12 @@ export function parseImage(md: string): { alt: string; src: string; width?: numb
   if (!m) return null;
   const w = m[1].match(/^(.*?)\|(\d{2,4})$/);
   return w ? { alt: w[1].trim(), src: m[2], width: Number(w[2]) } : { alt: m[1], src: m[2] };
+}
+/** Galería: 2 a 4 imágenes en UNA línea, separadas por espacio (`![a](…) ![b](…)`): van lado a lado. */
+export function parseGallery(md: string): { alt: string; src: string }[] | null {
+  const parts = md.trim().match(/!\[[^\]]*\]\(https:\/\/[^\s)]+\)/g);
+  if (!parts || parts.length < 2 || parts.join(" ") !== md.trim().replace(/\s+(?=!\[)/g, " ")) return null;
+  return parts.slice(0, 4).map((p) => parseImage(p)!).map(({ alt, src }) => ({ alt, src }));
 }
 export const imageMd = (src: string, alt = "", width?: number | null) =>
   `![${alt.replace(/[\[\]\n|]/g, " ").trim()}${width && width > 0 ? `|${Math.round(width)}` : ""}](${src})`;
@@ -123,6 +129,9 @@ export function blocksFromMarkdown(md: string, author?: string): Block[] {
     } else if ((m = line.match(/^>\s?(.*)$/))) {
       flush();
       out.push(normalizeBlock({ type: "quote", md: m[1] }, author)!);
+    } else if (parseGallery(line)) {
+      flush();
+      out.push(normalizeBlock({ type: "gallery", md: line.trim() }, author)!);
     } else if (IMAGE_MD.test(line.trim())) {
       flush();
       out.push(normalizeBlock({ type: "img", md: line.trim() }, author)!);

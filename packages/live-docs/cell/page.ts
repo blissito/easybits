@@ -91,6 +91,14 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .tiptap [data-resize-container]:hover [data-resize-handle], .tiptap [data-resize-container].ProseMirror-selectednode [data-resize-handle],
   .tiptap [data-resize-state="true"] [data-resize-handle] { opacity:1; }
   .tiptap [data-resize-state="true"] { user-select:none; }
+  /* Galería: imágenes lado a lado, mismo alto, recortadas al centro. */
+  .tiptap .gallery { display:flex; gap:10px; margin:10px 0 14px; }
+  .tiptap .gallery > * { flex:1 1 0; min-width:0; margin:0 !important; width:auto !important; }
+  .tiptap .gallery img { width:100% !important; height:clamp(140px, 24vw, 260px) !important; object-fit:cover; margin:0; }
+  .tiptap .gallery [data-resize-handle] { display:none; }
+  .tiptap .gallery [data-resize-wrapper] { display:block; }
+  /* Al arrastrar una imagen al borde de otra: raya de dónde va a quedar. */
+  .tiptap img.beside-left { box-shadow:-5px 0 0 #2563eb; } .tiptap img.beside-right { box-shadow:5px 0 0 #2563eb; }
   .tiptap table { border-collapse:collapse; width:100%; font-size:14.5px; table-layout:fixed; }
   .tiptap th, .tiptap td { border:1px solid var(--line); padding:8px 10px; vertical-align:top; position:relative; }
   .tiptap th { background:#f7f8fa; font-weight:700; text-align:left; }

@@ -35,3 +35,11 @@ test("webhook: guarda cliente, suscripción, estado y fin del periodo", () => {
   assert.deepEqual(upd, { u: "abc", set: { customerId: "cus_1", subId: "sub_1", status: "past_due", periodEnd: 1800000000000 } });
   assert.equal(planUpdateFromEvent({ type: "customer.subscription.deleted", data: { object: { id: "sub_1", customer: "cus_1", status: "canceled", metadata: meta } } })?.set.status, "canceled");
 });
+
+import { blocksFromMarkdown, parseGallery } from "../src/blocks.ts";
+test("galería: 2–4 imágenes en una línea", () => {
+  assert.equal(parseGallery("![a](https://x.y/1.png)"), null);
+  assert.deepEqual(parseGallery("![a](https://x.y/1.png) ![b](https://x.y/2.png)"), [{ alt: "a", src: "https://x.y/1.png" }, { alt: "b", src: "https://x.y/2.png" }]);
+  assert.equal(parseGallery("hola ![a](https://x.y/1.png) ![b](https://x.y/2.png)"), null);
+  assert.deepEqual(blocksFromMarkdown("![a](https://x.y/1.png) ![b](https://x.y/2.png)").map((b) => b.type), ["gallery"]);
+});

@@ -990,7 +990,8 @@ interface AgentGrant {
 function robotFor(name: string) {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return h % 25;
+  const i = h % 24;
+  return i >= 7 ? i + 1 : i; // sin el 7 (corazón)
 }
 
 /** Quién llama, según lo que verificó el worker (el navegador no puede poner estos encabezados). */

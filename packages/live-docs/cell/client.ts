@@ -2,7 +2,8 @@
 // en el mismo párrafo) y ve el caret, la selección y el puntero de los demás con su nombre. Estilo de la
 // edición multiusuario de Basecamp (nov-2026): «Aquí ahora» con avatares (clic = ir a donde está esa
 // persona), aviso para compartir la liga, tablas con barra flotante de filas y columnas, y coautores.
-import { Editor, Extension } from "@tiptap/core";
+import { Editor, Extension, Node as TNode, mergeAttributes } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
@@ -19,6 +20,39 @@ import { AuthorHighlight, authorKey, fromB64, makeAttribution, YChange, YChangeB
 type User = { name: string; color: string; sid: number; role?: string; avatar?: string; tz?: string };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+/**
+ * Galería (patrón de Medium/Ghost): 2 a 4 imágenes lado a lado, del mismo alto. Se arma soltando una imagen
+ * (arrastrada o un archivo) en el borde izquierdo o derecho de otra; si le queda una sola, vuelve a ser imagen suelta.
+ */
+const Gallery = TNode.create({
+  name: "gallery",
+  group: "block",
+  content: "image+",
+  isolating: true,
+  parseHTML: () => [{ tag: "div[data-gallery]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-gallery": "", class: "gallery" }), 0],
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        appendTransaction: (_trs, _old, state) => {
+          let tr = state.tr;
+          let changed = false;
+          state.doc.descendants((node, pos) => {
+            if (node.type.name !== "gallery") return;
+            if (node.childCount < 2) {
+              const from = tr.mapping.map(pos);
+              tr = tr.replaceWith(from, from + node.nodeSize, node.content);
+              changed = true;
+            }
+            return false;
+          });
+          return changed ? tr : null;
+        },
+      }),
+    ];
+  },
+});
+
 const COLORS = ["#e11d48", "#7c3aed", "#0891b2", "#16a34a", "#ea580c", "#db2777", "#2563eb", "#ca8a04"];
 const colorFor = (s: string) => {
   let h = 0;
@@ -234,10 +268,11 @@ async function main() {
         allowBase64: false,
         resize: canEdit ? { enabled: true, directions: ["left", "right"], minWidth: 80, minHeight: 40, alwaysPreserveAspectRatio: true } : false,
       }),
+      Gallery,
       Placeholder.configure({ placeholder: "Escribe algo… (# título, - lista, [] pendiente, | tabla)" }),
       Pending,
       UniqueID.configure({
-        types: ["paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "table", "horizontalRule", "image"],
+        types: ["paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "codeBlock", "table", "horizontalRule", "image", "gallery"],
         filterTransaction: (tr) => !isChangeOrigin(tr),
       }),
       Collaboration.configure({ document: ydoc, field: "default", ySyncOptions: { permanentUserData: attribution.pud as any, colorMapping } }),
@@ -849,7 +884,7 @@ async function main() {
   // ── Imágenes: se suben a Archivos de EasyBits (la célula firma) y el documento guarda la liga ──
   const IMG_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
   const IMG_MAX = 10 * 1024 * 1024;
-  async function uploadImage(file: File, at?: number) {
+  async function uploadImage(file: File, at?: number, beside?: { id: string; side: "left" | "right" }) {
     if (!IMG_TYPES.includes(file.type)) return toast("Sólo imágenes PNG, JPG, GIF o WebP");
     if (file.size > IMG_MAX) return toast("La imagen pasa de 10 MB");
     toast(`Subiendo ${file.name || "imagen"}…`);
@@ -861,9 +896,63 @@ async function main() {
     const j = r ? ((await r.json().catch(() => ({}))) as { url?: string; error?: string }) : {};
     if (!r?.ok || !j.url) return toast(j.error || "No se pudo subir la imagen");
     const alt = (file.name || "").replace(/\.[a-z0-9]+$/i, "");
+    if (beside && placeBeside(beside.id, beside.side, editor.schema.nodes.image.create({ src: j.url, alt }))) return;
     const ch = editor.chain().focus();
     (at !== undefined ? ch.insertContentAt(at, { type: "image", attrs: { src: j.url, alt } }) : ch.setImage({ src: j.url, alt })).run();
   }
+
+  // ── Galería: soltar una imagen al lado de otra ──────────────────────────
+  /** La imagen bajo el puntero y de qué lado (el 30 % de cada borde); null si no es un borde de imagen. */
+  function besideTarget(e: { clientX: number; clientY: number }): { id: string; side: "left" | "right"; el: HTMLElement } | null {
+    const img = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest?.(".tiptap img") as HTMLElement | null;
+    if (!img) return null;
+    const r = img.getBoundingClientRect();
+    const f = (e.clientX - r.left) / r.width;
+    const side = f < 0.3 ? "left" : f > 0.7 ? "right" : null;
+    if (!side) return null;
+    const pos = editor.view.posAtDOM(img, 0);
+    let id = "";
+    editor.state.doc.nodesBetween(Math.max(0, pos - 1), Math.min(editor.state.doc.content.size, pos + 1), (n) => {
+      if (n.type.name === "image" && n.attrs.id) id = n.attrs.id;
+    });
+    return id ? { id, side, el: img } : null;
+  }
+  function findById(id: string): { pos: number; node: any } | null {
+    let out: { pos: number; node: any } | null = null;
+    editor.state.doc.descendants((n, pos) => {
+      if (out) return false;
+      if (n.attrs?.id === id) out = { pos, node: n };
+    });
+    return out;
+  }
+  /** Pone `node` (una imagen) junto a la imagen `id`: arma la galería o la agrega a la que ya está (máx. 4). */
+  function placeBeside(id: string, side: "left" | "right", node: any, removeFrom?: number): boolean {
+    let tr = editor.state.tr;
+    if (removeFrom !== undefined) tr = tr.delete(removeFrom, removeFrom + node.nodeSize);
+    const t = findById(id);
+    if (!t) return false;
+    const tpos = tr.mapping.map(t.pos);
+    const $p = tr.doc.resolve(tpos);
+    const parent = $p.parent;
+    if (parent.type.name === "gallery") {
+      if (parent.childCount >= 4) return toast("Una galería lleva hasta 4 imágenes"), false;
+      tr = tr.insert(side === "left" ? tpos : tpos + t.node.nodeSize, node);
+    } else {
+      const g = editor.schema.nodes.gallery.create(null, side === "left" ? [node, t.node] : [t.node, node]);
+      tr = tr.replaceWith(tpos, tpos + t.node.nodeSize, g);
+    }
+    editor.view.dispatch(tr.scrollIntoView());
+    return true;
+  }
+  let hint: HTMLElement | null = null;
+  const clearHint = () => (hint?.classList.remove("beside-left", "beside-right"), (hint = null));
+  editor.view.dom.addEventListener("dragover", (e) => {
+    const t = besideTarget(e);
+    if (t?.el !== hint) clearHint();
+    if (t) (hint = t.el).classList.add(`beside-${t.side}`), hint.classList.remove(`beside-${t.side === "left" ? "right" : "left"}`);
+  });
+  editor.view.dom.addEventListener("dragleave", clearHint);
+  editor.view.dom.addEventListener("drop", () => setTimeout(clearHint));
   function pickImage() {
     const input = document.createElement("input");
     input.type = "file";
@@ -882,8 +971,20 @@ async function main() {
           uploadImage(f);
           return true;
         },
-        handleDrop: (view, e) => {
+        handleDrop: (view, e, slice) => {
+          const t = besideTarget(e as DragEvent);
           const f = [...((e as DragEvent).dataTransfer?.files ?? [])].find((x) => x.type.startsWith("image/"));
+          if (f && t) {
+            uploadImage(f, undefined, t);
+            return true;
+          }
+          // Arrastrar una imagen del documento al borde de otra: se van juntas a una galería.
+          const moved = slice?.content.childCount === 1 ? slice.content.firstChild : null;
+          const sel = view.state.selection as any;
+          if (!f && t && moved?.type.name === "image" && sel.node?.type.name === "image" && sel.node.attrs.id !== t.id) {
+            placeBeside(t.id, t.side, sel.node, sel.from);
+            return true;
+          }
           if (!f) return false;
           const pos = view.posAtCoords({ left: (e as DragEvent).clientX, top: (e as DragEvent).clientY })?.pos;
           uploadImage(f, pos);

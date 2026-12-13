@@ -10,7 +10,7 @@ export interface LiveDocTool {
   run(service: LiveDocsService, params: any): Promise<unknown>;
 }
 
-const BLOCK_TYPES = ["p", "h1", "h2", "h3", "li", "todo", "quote", "code", "hr"];
+const BLOCK_TYPES = ["p", "h1", "h2", "h3", "li", "ol", "todo", "quote", "code", "hr", "table", "img", "gallery"];
 const ref = { type: "string", description: "id o título del documento vivo" };
 
 const opSchema = {
@@ -42,7 +42,7 @@ export const liveDocTools: LiveDocTool[] = [
   {
     name: "live_doc_create",
     description:
-      "Crea un DOCUMENTO VIVO: una hoja que varias personas (y agentes) editan a la vez en el navegador, con el puntero y el nombre de cada quien en tiempo real, y que se puede actualizar sola (live_doc_schedule). Regresa `share.url`: la liga para editar (quien la abre escribe; pide su nombre al entrar). Escribe el contenido en `markdown` (#, ##, -, - [ ], >, ```). Para contratos o formatos que llenan clientes usa `access: \"invited\"`: no hay liga anónima y cada quien entra por invitación personal (live_doc_share con `to`), así queda verificado quién escribió qué.",
+      "Crea un DOCUMENTO VIVO: una hoja que varias personas (y agentes) editan a la vez en el navegador, con el puntero y el nombre de cada quien en tiempo real, y que se puede actualizar sola (live_doc_schedule). Regresa `share.url`: la liga para editar (quien la abre escribe; pide su nombre al entrar). Escribe el contenido en `markdown` (#, ##, -, - [ ], >, ```; una imagen es `![alt](https://…)` en su propia línea, y 2 a 4 imágenes en la MISMA línea van lado a lado como galería). Para contratos o formatos que llenan clientes usa `access: \"invited\"`: no hay liga anónima y cada quien entra por invitación personal (live_doc_share con `to`), así queda verificado quién escribió qué.",
     inputSchema: {
       type: "object",
       properties: {
