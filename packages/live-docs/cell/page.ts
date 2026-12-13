@@ -22,12 +22,12 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .crumb { display:flex; align-items:center; gap:8px; font-size:15px; color:#1f2328; min-width:0; white-space:nowrap; }
   .crumb b { font-weight:700; } .crumb #crumbTitle { overflow:hidden; text-overflow:ellipsis; max-width:30vw; }
   .crumb .home { display:flex; align-items:center; gap:8px; color:inherit; text-decoration:none; } .crumb svg { width:24px; height:24px; }
-  .live { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#15803d; font-weight:600; }
+  .live { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex:none; font-size:12px; color:#15803d; font-weight:600; }
   .live i { width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 0 rgba(34,197,94,.5); animation:pulse 2s 4; }
   .live.off { color:var(--muted); } .live.off i { background:#cbd5e1; animation:none; }
   @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow:0 0 0 0 rgba(34,197,94,0); } }
   .grow { flex:1; }
-  .here { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); padding-right:12px; border-right:1px solid var(--line); }
+  .here { display:flex; align-items:center; gap:8px; white-space:nowrap; flex:none; font-size:13px; color:var(--muted); padding-right:12px; border-right:1px solid var(--line); }
   .avatars { display:flex; }
   .av { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; color:#fff; font:700 11px Inter, sans-serif;
     border:2px solid #fff; box-shadow:0 0 0 2px var(--ring, transparent); margin-left:-6px; cursor:pointer; padding:0; transition:transform .15s; }
@@ -280,6 +280,8 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   [data-ychange="removed"] { background:#fef2f2; color:#991b1b; text-decoration:line-through; box-shadow:inset 3px 0 0 var(--yc); }
   @media (max-width:900px) { .hbtn span { display:none; } .history { width:100%; } }
   @media (max-width:640px) { .wrap { padding:0 18px; } #title { font-size:32px; } .here > span, .crumb b { display:none; } }
+  /* Con poco ancho, «Aquí ahora» se quita antes que partir renglones: los avatares ya lo dicen. */
+  @media (max-width:1100px) { .here > span { display:none; } }
 </style>
 </head>
 <body>
