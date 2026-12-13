@@ -476,7 +476,7 @@ export class Docs extends DurableObject<Env> {
   private maybeUnload(id: string) {
     const room = this.rooms.get(id);
     if (!room || room.conns.size) return;
-    clearTimeout(room.idleTimer ?? null);
+    if (room.idleTimer) clearTimeout(room.idleTimer);
     room.idleTimer = setTimeout(() => {
       if (room.conns.size) return;
       room.awareness.destroy();
@@ -494,7 +494,7 @@ export class Docs extends DurableObject<Env> {
     // Hibernable: un socket ocioso no ocupa memoria; su identidad viaja en el attachment.
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment({ id, role, who, clients: [] } satisfies Attachment);
-    clearTimeout(room.idleTimer ?? null);
+    if (room.idleTimer) clearTimeout(room.idleTimer);
     room.conns.set(ws, { role, who, clients: new Set() });
     // Abrió su liga personal: queda en su invitación (aunque la invitación se haya hecho fuera del editor).
     if (who.via === "personal") this.markInvite(id, who, "opened_at");
@@ -707,6 +707,22 @@ export class Docs extends DurableObject<Env> {
       if (!b.doc) return json({ error: "falta doc" }, 400);
       const title = String(b.title || "Sin título").slice(0, 200);
       this.db.insert(userDocs).values({ doc: b.doc, title, createdAt: now }).onConflictDoUpdate({ target: userDocs.doc, set: { title } }).run();
+      return json({ ok: true });
+    }
+    // Plan de cobro del usuario (lo escribe el webhook de Stripe; lo lee el worker para el límite gratis).
+    if (path === "/user/plan" && req.method === "GET") {
+      const u = this.db.select().from(users).limit(1).get();
+      const docsN = this.db.select({ n: count() }).from(userDocs).get()?.n ?? 0;
+      return json({ email: u?.email ?? null, customerId: u?.stripeCustomerId ?? null, subId: u?.subId ?? null, status: u?.subStatus ?? null, periodEnd: u?.periodEnd ?? null, docs: docsN });
+    }
+    if (path === "/user/plan" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { customerId?: string; subId?: string; status?: string; periodEnd?: number | null };
+      const set: Partial<typeof users.$inferInsert> = {};
+      if (typeof b.customerId === "string") set.stripeCustomerId = b.customerId;
+      if (typeof b.subId === "string") set.subId = b.subId;
+      if (typeof b.status === "string") set.subStatus = b.status;
+      if (b.periodEnd === null || typeof b.periodEnd === "number") set.periodEnd = b.periodEnd;
+      if (Object.keys(set).length) this.db.update(users).set(set).run();
       return json({ ok: true });
     }
     if (path === "/user/docs" && req.method === "DELETE") {

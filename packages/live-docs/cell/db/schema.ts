@@ -127,6 +127,11 @@ export const users = sqliteTable("users", {
   picture: text("picture"),
   createdAt: integer("created_at").notNull(),
   lastLoginAt: integer("last_login_at").notNull(),
+  /** Cobro (Stripe, cuenta de fixtergeek): lo escribe el webhook. */
+  stripeCustomerId: text("stripe_customer_id"),
+  subId: text("sub_id"),
+  subStatus: text("sub_status"),
+  periodEnd: integer("period_end"),
 });
 
 /** Documentos de ese usuario (el índice para «Mis documentos»; el documento vive en `doc:<id>`). */

@@ -24,12 +24,13 @@ import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
 import { Docs } from "./doc-do";
 import { docInstance, userInstance, type Namespace } from "./instances";
 import { pageHtml } from "./page";
-import { docsHtml, landingHtml } from "./landing";
+import { docsHtml, landingHtml, planHtml } from "./landing";
 import { privacyHtml, termsHtml } from "./legal";
 import { cookie, finishGoogle, publicOrigin, SESSION_COOKIE, startGoogle, type GoogleEnv } from "./google";
 
 import { signBody, signTicket, ticketDoc, verifySession, verifyTicket, type Session, type Ticket } from "../src/ticket";
 import { handleAgentMcp } from "./mcp";
+import { canCreate, checkoutUrl, isPro, planUpdateFromEvent, portalUrl, verifyEvent, type BillingEnv, type Plan } from "./billing";
 import { accessFor, isAccess, type Access } from "../src/access";
 
 export { Docs };
@@ -46,7 +47,8 @@ export type Env = {
   EXPORT_URL?: string;
   /** Donde EasyBits recibe imágenes firmadas. Default: origen de CALLBACK_URL + /api/v2/live-docs/upload. */
   UPLOAD_URL?: string;
-} & Omit<GoogleEnv, "SECRET" | "STATE" | "LOCAL_STATE">;
+} & Omit<GoogleEnv, "SECRET" | "STATE" | "LOCAL_STATE"> &
+  BillingEnv;
 
 const DO_ORIGIN = "http://do";
 
@@ -120,6 +122,9 @@ async function purgeImages(env: Env, doc: string): Promise<boolean> {
   return false;
 }
 
+/** Plan de cobro del usuario (en su instancia `user:<u>`) y cuántos documentos tiene. */
+const planOf = async (env: Env, u: string) => (await (await userInstance(env, u).fetch(new Request("http://do/user/plan"))).json()) as Plan;
+
 const session = (env: Env, req: Request) => verifySession(env.SECRET, cookie(req, SESSION_COOKIE));
 const html = (body: string, status = 200) =>
   new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
@@ -172,6 +177,8 @@ const app = {
       // Sólo desde nuestras páginas (la cookie es SameSite=Lax, y esto cierra el resto).
       const origin = req.headers.get("origin");
       if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
+      // Gratis hasta 3 documentos; para más, Pro.
+      if (!canCreate(await planOf(env, s.u))) return Response.redirect(`${publicOrigin(url)}/plan?limite=1`, 303);
       return Response.redirect(await newDocFor(env, req, publicOrigin(url), s), 303);
     }
     // Borrar uno de MIS documentos: el documento, sus imágenes en EasyBits (sin blobs huérfanos) y la fila de la lista.
@@ -191,6 +198,41 @@ const app = {
       await userInstance(env, s.u).fetch(new Request(`http://do/user/docs?doc=${doc}`, { method: "DELETE" }));
       return Response.redirect(`${publicOrigin(url)}/docs`, 303);
     }
+    // Cobro (Stripe): página del plan, pagar, administrar el pago y el webhook.
+    if (p === "/plan") {
+      const s = await session(env, req);
+      if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
+      return html(planHtml(s, await planOf(env, s.u), url.searchParams.has("limite")));
+    }
+    if ((p === "/billing/checkout" || p === "/billing/portal") && req.method === "POST") {
+      const s = await session(env, req);
+      if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 303);
+      const origin = req.headers.get("origin");
+      if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
+      const plan = await planOf(env, s.u);
+      try {
+        if (p === "/billing/portal") {
+          if (!plan.customerId) return Response.redirect(`${publicOrigin(url)}/plan`, 303);
+          return Response.redirect(await portalUrl(env, publicOrigin(url), plan.customerId), 303);
+        }
+        if (isPro(plan)) return Response.redirect(`${publicOrigin(url)}/plan`, 303);
+        return Response.redirect(await checkoutUrl(env, publicOrigin(url), s.u, { ...plan, email: plan.email || s.email }), 303);
+      } catch (e) {
+        console.error("stripe", (e as Error).message);
+        return html(`<p style="font:16px system-ui;padding:40px">No se pudo abrir el pago ahora. Intenta en un momento. <a href="/plan">Volver</a></p>`, 502);
+      }
+    }
+    if (p === "/stripe/webhook" && req.method === "POST") {
+      const ev = await verifyEvent(env, req);
+      if (!ev) return json({ error: "firma inválida" }, 400);
+      // Lo que no es de FancyFiles (la cuenta la comparten otras apps) se contesta 200 y no se toca.
+      const upd = planUpdateFromEvent(ev);
+      if (upd) {
+        const r = await userInstance(env, upd.u).fetch(new Request("http://do/user/plan", { method: "POST", body: JSON.stringify(upd.set) }));
+        if (!r.ok) return json({ error: "no se guardó" }, 500);
+      }
+      return json({ ok: true });
+    }
     if (p === "/docs") {
       const s = await session(env, req);
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
@@ -202,7 +244,7 @@ const app = {
           return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: await ownerLink(env, publicOrigin(url), s, d.doc) };
         }),
       );
-      return html(docsHtml(s, items));
+      return html(docsHtml(s, items, await planOf(env, s.u)));
     }
     // Search Console: comprueba que fancyfiles.app es nuestro (lo pide Google para verificar la marca del login).
     if (p === "/google670f639721f8e71f.html") return new Response("google-site-verification: google670f639721f8e71f.html", { headers: { "content-type": "text/html; charset=utf-8" } });

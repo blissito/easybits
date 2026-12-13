@@ -1,4 +1,5 @@
 import { MARK } from "./brand";
+import { FREE_DOCS, isPro, PRICE_MXN, type Plan } from "./billing";
 // Portada de FancyFiles (fancyfiles.app/). Una sola pantalla: nada se desplaza, todo escala con la
 // unidad --u (el menor entre ancho y alto del viewport). La maqueta es HTML + CSS + un guion corto de
 // JS: tres autores (uno es un agente) llenan un contrato a la vez y cada letra queda de su color.
@@ -424,7 +425,15 @@ export function landingHtml(who?: Visitor): string {
 }
 
 /** «Mis documentos»: la lista del usuario (sale de su instancia `user:<hash>`), con su liga personal a cada uno. */
-export function docsHtml(who: Visitor, items: { doc: string; url: string; title: string; createdAt: number }[]): string {
+export function docsHtml(who: Visitor, items: { doc: string; url: string; title: string; createdAt: number }[], plan?: Plan): string {
+  const pro = plan ? isPro(plan) : false;
+  const left = plan ? Math.max(0, FREE_DOCS - plan.docs) : FREE_DOCS;
+  // El plan, en una pastilla junto al título: gratis con lo que queda, o Pro.
+  const pill = !plan
+    ? ""
+    : pro
+      ? `<a class="plan pro" href="/plan">Pro</a>`
+      : `<a class="plan" href="/plan">Gratis · ${left === 0 ? "sin documentos libres" : `${left} de ${FREE_DOCS} libres`} <b>Pasar a Pro</b></a>`;
   const t = T.es;
   const fmt = (ms: number) => new Date(ms).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
   // Cada documento es una carpeta de vidrio (receta glass-folder de ~/fixter2025, en ámbar): la tapa se abre
@@ -455,6 +464,10 @@ export function docsHtml(who: Visitor, items: { doc: string; url: string; title:
   h1 { font-size:30px; letter-spacing:-.025em; margin:0; }
   .head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
   .cta { border:0; cursor:pointer; font:500 14.5px Geist, sans-serif; background:var(--ink); color:#fff; border-radius:999px; padding:.7em 1.25em; }
+  .head-r { display:flex; align-items:center; gap:12px; }
+  .plan { font-size:13px; color:var(--muted); border:1px solid var(--line); background:var(--card); border-radius:999px; padding:.45em .9em; white-space:nowrap; }
+  .plan b { color:#b45309; font-weight:600; margin-left:.35em; } .plan:hover { border-color:#f1d8a8; }
+  .plan.pro { color:#92400e; background:#fef3c7; border-color:#fde68a; font-weight:600; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:14px; }
   .card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:18px 10px 14px; border-radius:16px; border:1px solid transparent; transition:background .25s, border-color .25s; }
   .card:hover { background:var(--card); border-color:var(--line); }
@@ -489,7 +502,7 @@ export function docsHtml(who: Visitor, items: { doc: string; url: string; title:
 <body>
 <div class="wrap">
   <nav><a class="logo" href="/">${MARK}FancyFiles</a><span class="who">${escHtml(who.name || who.email)}<a href="/logout" data-t="logout">${t.logout}</a></span></nav>
-  <div class="head"><h1 data-t="mine">${t.mine}</h1><form method="post" action="/new"><button class="cta" type="submit" data-t="newdoc">${t.newdoc}</button></form></div>
+  <div class="head"><h1 data-t="mine">${t.mine}</h1><div class="head-r">${pill}<form method="post" action="/new"><button class="cta" type="submit" data-t="newdoc">${t.newdoc}</button></form></div></div>
   <div class="list">${list}</div>
 </div>
 <script>
@@ -500,6 +513,63 @@ export function docsHtml(who: Visitor, items: { doc: string; url: string; title:
   if (lang !== "es") { document.documentElement.lang = "en"; [].forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = T.en[el.getAttribute("data-t")]; }); }
 })();
 </script>
+</body>
+</html>`;
+}
+
+/** Página del plan: gratis (cuántos documentos quedan) o Pro, con su botón para pagar o administrar el pago. */
+export function planHtml(who: Visitor, plan: Plan, limit: boolean): string {
+  const pro = isPro(plan);
+  const until = plan.periodEnd ? new Date(plan.periodEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const canceled = plan.status === "canceled";
+  const body = pro
+    ? `<span class="badge">Pro</span><h1>Tienes FancyFiles Pro</h1><p>Documentos sin límite. ${until ? `Tu plan se renueva el ${until}.` : ""}</p>
+       <form method="post" action="/billing/portal"><button class="cta ghost">Administrar pago o cancelar</button></form>`
+    : `${limit ? `<p class="warn">Ya usaste tus ${FREE_DOCS} documentos gratis. Pasa a Pro para crear más.</p>` : ""}
+       <span class="badge free">Gratis</span><h1>FancyFiles Pro</h1>
+       <p class="big"><b>$${PRICE_MXN} MXN</b> al mes</p>
+       <ul><li>Documentos sin límite</li><li>Tus clientes e invitados entran gratis</li><li>Agentes conectados por MCP</li><li>Cancelas cuando quieras</li></ul>
+       <p class="muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${canceled ? " Tu plan Pro anterior está cancelado." : ""}</p>
+       <form method="post" action="/billing/checkout"><button class="cta">Pasar a Pro</button></form>
+       ${plan.customerId ? `<form method="post" action="/billing/portal"><button class="link">Ver mis pagos</button></form>` : ""}`;
+  return `<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan · FancyFiles</title>
+<link rel="icon" type="image/svg+xml" href="${ICON}">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#faf8f4; --card:#fff; --ink:#16130f; --soft:#4a443c; --muted:#857d72; --line:#eae6df; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Geist, system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:inherit; text-decoration:none; }
+  .wrap { max-width:760px; margin:0 auto; padding:22px 24px 60px; }
+  nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:40px; }
+  .logo { display:flex; align-items:center; gap:.5em; font-weight:600; font-size:17px; } .logo svg { width:30px; height:30px; }
+  .who { font-size:13.5px; color:var(--muted); display:flex; gap:14px; align-items:center; } .who a:hover { color:var(--ink); }
+  .box { max-width:440px; margin:0 auto; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:32px; box-shadow:0 10px 30px rgba(22,19,15,.05); }
+  h1 { font-size:26px; letter-spacing:-.02em; margin:.4em 0 .2em; }
+  .badge { display:inline-block; font-size:12px; font-weight:600; border-radius:999px; padding:.25em .75em; background:#fef3c7; color:#92400e; }
+  .badge.free { background:#f1efe9; color:var(--soft); }
+  .big { font-size:17px; margin:.2em 0 1em; color:var(--soft); } .big b { font-size:34px; color:var(--ink); letter-spacing:-.02em; }
+  ul { padding:0; margin:0 0 1.2em; list-style:none; display:grid; gap:.45em; }
+  li { padding-left:1.6em; position:relative; } li:before { content:""; position:absolute; left:.2em; top:.45em; width:.75em; height:.4em; border-left:2px solid #e2951b; border-bottom:2px solid #e2951b; transform:rotate(-45deg); }
+  .muted { color:var(--muted); font-size:13.5px; }
+  .warn { background:#fef3c7; color:#92400e; border-radius:12px; padding:.7em 1em; font-size:14px; margin:0 0 1.2em; }
+  form { margin:0; }
+  .cta { width:100%; border:0; cursor:pointer; font:600 15px Geist, sans-serif; background:var(--ink); color:#fff; border-radius:999px; padding:.85em 1.25em; margin-top:.6em; }
+  .cta:hover { background:#2b2620; } .cta.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); } .cta.ghost:hover { border-color:#d6d0c6; }
+  .link { border:0; background:none; color:var(--muted); font:13.5px Geist, sans-serif; cursor:pointer; margin-top:.8em; width:100%; } .link:hover { color:var(--ink); }
+  .back { display:block; text-align:center; margin-top:18px; color:var(--muted); font-size:13.5px; } .back:hover { color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><a class="logo" href="/">${MARK}FancyFiles</a><span class="who">${escHtml(who.name || who.email)}<a href="/logout">Salir</a></span></nav>
+  <div class="box">${body}</div>
+  <a class="back" href="/docs">← Mis documentos</a>
+</div>
 </body>
 </html>`;
 }

@@ -15,6 +15,13 @@
       "when": 1797187546472,
       "tag": "0001_users",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797198272788,
+      "tag": "0002_billing",
+      "breakpoints": true
     }
   ]
 }
