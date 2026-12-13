@@ -17,3 +17,13 @@ export const docInstance = (env: HasState, id: string) => instance(env, `doc:${i
 
 /** La instancia default hace de reloj para las instancias que no pueden poner alarmas propias. */
 export const clockInstance = (env: HasState) => instance(env, "");
+
+/** Nombre de la instancia de un usuario: sha256 del correo (24 hex). Nunca el correo crudo: los nombres
+ * de instancia salen en registros, paneles y logs. */
+export async function userKey(email: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.trim().toLowerCase()));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
+}
+
+/** Cada usuario de FancyFiles vive en su instancia: su perfil y la lista de sus documentos. */
+export const userInstance = (env: HasState, key: string) => instance(env, `user:${key}`);

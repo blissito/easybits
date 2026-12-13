@@ -1,3 +1,4 @@
+import { MARK } from "./brand";
 // La página de un documento vivo: el cascarón HTML + estilos. El editor (TipTap + Yjs) vive en
 // `client.ts`, que el build empaqueta aparte y el worker sirve en /assets/client.js.
 export function pageHtml(docId: string, assetVersion: string): string {
@@ -7,7 +8,7 @@ export function pageHtml(docId: string, assetVersion: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Documento vivo · EasyBits</title>
+<title>Documento · FancyFiles</title>
 <link rel="icon" href="https://www.easybits.cloud/logo-purple.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -20,7 +21,7 @@ export function pageHtml(docId: string, assetVersion: string): string {
   .bar { max-width:1100px; margin:0 auto; display:flex; align-items:center; gap:14px; padding:10px 20px; }
   .crumb { display:flex; align-items:center; gap:8px; font-size:15px; color:#1f2328; min-width:0; white-space:nowrap; }
   .crumb b { font-weight:700; } .crumb #crumbTitle { overflow:hidden; text-overflow:ellipsis; max-width:30vw; }
-  .crumb img { width:22px; height:22px; }
+  .crumb .home { display:flex; align-items:center; gap:8px; color:inherit; text-decoration:none; } .crumb svg { width:24px; height:24px; }
   .live { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#15803d; font-weight:600; }
   .live i { width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 0 rgba(34,197,94,.5); animation:pulse 2s 4; }
   .live.off { color:var(--muted); } .live.off i { background:#cbd5e1; animation:none; }
@@ -240,7 +241,7 @@ export function pageHtml(docId: string, assetVersion: string): string {
 </head>
 <body>
 <header><div class="bar">
-  <div class="crumb"><img src="https://www.easybits.cloud/logo-purple.svg" alt=""><b>Documentos</b><span>‹</span><span id="crumbTitle"></span></div>
+  <div class="crumb"><a class="home" href="/" aria-label="FancyFiles">${MARK}<b>FancyFiles</b></a><span>‹</span><span id="crumbTitle"></span></div>
   <span class="live off" id="live"><i></i><span>conectando…</span></span>
   <div class="grow"></div>
   <div class="here"><span>Aquí ahora:</span><div class="avatars" id="avatars"></div></div>

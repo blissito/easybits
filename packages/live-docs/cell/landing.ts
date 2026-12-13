@@ -1,3 +1,4 @@
+import { MARK } from "./brand";
 // Portada de FancyFiles (fancyfiles.app/). Una sola pantalla: nada se desplaza, todo escala con la
 // unidad --u (el menor entre ancho y alto del viewport). La maqueta es HTML + CSS + un guion corto de
 // JS: tres autores (uno es un agente) llenan un contrato a la vez y cada letra queda de su color.
@@ -21,6 +22,10 @@ const T = {
     title: "FancyFiles · Escriban juntos y sepan quién escribió qué",
     desc: "Documentos, contratos, formularios y tablas que llenan tus clientes, tu equipo y tu agente a la vez: cada letra queda a nombre de quien la escribió.",
     signin: "Entrar con Google",
+    mine: "Mis documentos",
+    newdoc: "Nuevo documento",
+    logout: "Salir",
+    empty: "Todavía no tienes documentos.",
     eb: "Entrar con EasyBits",
     eyebrow: "Documentos en vivo",
     h1a: "Escriban juntos.",
@@ -48,6 +53,10 @@ const T = {
     title: "FancyFiles · Write together and know who wrote what",
     desc: "Documents, contracts, forms and tables your clients, your team and your agent fill in together: every letter stays signed with the name of whoever wrote it.",
     signin: "Sign in with Google",
+    mine: "My documents",
+    newdoc: "New document",
+    logout: "Sign out",
+    empty: "No documents yet.",
     eb: "Sign in with EasyBits",
     eyebrow: "Live documents",
     h1a: "Write together.",
@@ -75,14 +84,18 @@ const T = {
 
 // Marca generada con MAI Flash (hoja con cursor de texto y punto de firma) sobre el bermellón de la casa.
 // Logo: dos F escalonadas (dos personas escribiendo juntas); la mandarina «mordida» por la esquina de la tinta.
-const GOOGLE = "https://www.easybits.cloud/login?auth=google&start=1";
-const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 64 64"><g fill="#F5A623"><rect width="26" height="9"/><rect width="8" height="34"/><path d="M0 14H26A10 10 0 0 0 16 24H0z"/></g><g fill="#16130F"><rect x="26" y="14" width="16" height="9"/><rect x="16" y="23" width="10" height="25"/><rect x="16" y="29" width="23" height="7"/></g></svg>`;
+// Entrar con Google: la app de Google propia de FancyFiles (cell/google.ts); acaba en un documento nuevo.
+const GOOGLE = "/auth/google";
 const ICON = `data:image/svg+xml,${encodeURIComponent(MARK.replace("-8 -8 64 64", "-4 -4 56 56"))}`;
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>';
 
-export function landingHtml(): string {
+const escHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** Quién entró (cookie de sesión de la célula); sin sesión la portada invita a entrar con Google. */
+type Visitor = { email: string; name?: string };
+
+export function landingHtml(who?: Visitor): string {
   const t = T.es;
   // Estado final ya pintado en el HTML: así se ve completo sin JS.
   const rows = ROW_WHO.map(
@@ -135,6 +148,8 @@ export function landingHtml(): string {
   .gbtn .g { width:1.1em; height:1.1em; flex:none; }
   button.cta { border:0; cursor:pointer; font-family:inherit; }
   footer a.eb { font-weight:400; color:var(--muted); }
+  .out { font-size:clamp(12.5px, calc(var(--u) * .95), 14.5px); color:var(--muted); padding:.6em .4em; }
+  .out:hover { color:var(--ink); }
   .ghost:hover { border-color:#d3cdc2; color:var(--ink); }
 
   main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:clamp(24px, 4.4vw, 72px); min-height:0; }
@@ -246,8 +261,8 @@ export function landingHtml(): string {
   <a class="logo" href="/" aria-label="FancyFiles">${MARK}FancyFiles</a>
   <div class="navr">
     <div class="lang" role="group" aria-label="Idioma / Language"><button type="button" data-lang="es" aria-pressed="true">ES</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
-    <!-- Entrar con Google: por ahora pasa por el login de Google de EasyBits (las cuentas viven allá). -->
-    <a class="ghost gbtn" href="${GOOGLE}"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.4V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg><span data-t="signin">${t.signin}</span></a>
+    <!-- Entrar con Google: la app de Google propia de FancyFiles (cell/google.ts). Con sesión: sus documentos. -->
+    ${who ? `<a class="ghost" href="/docs" data-t="mine">${t.mine}</a><a class="out" href="/logout" data-t="logout">${t.logout}</a>` : `<a class="ghost gbtn" href="${GOOGLE}"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.4V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg><span data-t="signin">${t.signin}</span></a>`}
   </div>
 </nav>
 
@@ -256,7 +271,9 @@ export function landingHtml(): string {
     <div class="eyebrow rise"><i class="dot"></i><span data-t="eyebrow">${t.eyebrow}</span></div>
     <h1 class="rise" style="--d:.06s"><span data-t="h1a">${t.h1a}</span> <span class="b" data-t="h1b">${t.h1b}</span></h1>
     <p class="lead rise" style="--d:.12s" data-t="lead">${t.lead}</p>
-    <a class="cta rise" style="--d:.18s" href="${GOOGLE}"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    ${who
+      ? `<form method="post" action="/new" class="rise" style="--d:.18s"><button class="cta" type="submit"><span data-t="newdoc">${t.newdoc}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>`
+      : `<a class="cta rise" style="--d:.18s" href="${GOOGLE}"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>`}
     <p class="price rise" style="--d:.24s"><span><b data-t="p1a">${t.p1a}</b> <span data-t="p1b">${t.p1b}</span></span><span class="sep">·</span><span data-t="p2">${t.p2}</span><span class="sep">·</span><span data-t="p3">${t.p3}</span></p>
   </div>
 
@@ -393,6 +410,57 @@ export function landingHtml(): string {
   if (first !== "es" && first !== "en") first = /^es/i.test(navigator.language || "") ? "es" : "en";
   btns.forEach(function (b) { b.addEventListener("click", function () { var l = b.getAttribute("data-lang"); if (l !== lang) setLang(l, true); }); });
   setLang(first, false);
+})();
+</script>
+</body>
+</html>`;
+}
+
+/** «Mis documentos»: la lista del usuario (sale de su instancia `user:<hash>`), con su liga personal a cada uno. */
+export function docsHtml(who: Visitor, items: { url: string; title: string; createdAt: number }[]): string {
+  const t = T.es;
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+  const list = items.length
+    ? items.map((d) => `<a class="doc" href="${escHtml(d.url)}"><span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a>`).join("")
+    : `<p class="none" data-t="empty">${t.empty}</p>`;
+  return `<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${t.mine} · FancyFiles</title>
+<link rel="icon" type="image/svg+xml" href="${ICON}">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#faf8f4; --card:#fff; --ink:#16130f; --soft:#4a443c; --muted:#857d72; --line:#eae6df; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Geist, system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:inherit; text-decoration:none; }
+  .wrap { max-width:760px; margin:0 auto; padding:22px 24px 60px; }
+  nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:40px; }
+  .logo { display:flex; align-items:center; gap:.5em; font-weight:600; font-size:17px; } .logo svg { width:30px; height:30px; }
+  .who { font-size:13.5px; color:var(--muted); display:flex; gap:14px; align-items:center; } .who a:hover { color:var(--ink); }
+  h1 { font-size:30px; letter-spacing:-.025em; margin:0; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
+  .cta { border:0; cursor:pointer; font:500 14.5px Geist, sans-serif; background:var(--ink); color:#fff; border-radius:999px; padding:.7em 1.25em; }
+  .list { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .doc { display:flex; justify-content:space-between; gap:16px; padding:15px 18px; border-top:1px solid var(--line); }
+  .doc:first-child { border-top:0; } .doc:hover { background:#fcfbf8; }
+  .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .when { color:var(--muted); font-size:13.5px; flex:none; }
+  .none { margin:0; padding:28px 18px; color:var(--muted); text-align:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><a class="logo" href="/">${MARK}FancyFiles</a><span class="who">${escHtml(who.name || who.email)}<a href="/logout" data-t="logout">${t.logout}</a></span></nav>
+  <div class="head"><h1 data-t="mine">${t.mine}</h1><form method="post" action="/new"><button class="cta" type="submit" data-t="newdoc">${t.newdoc}</button></form></div>
+  <div class="list">${list}</div>
+</div>
+<script>
+(function () {
+  var T = ${JSON.stringify({ es: { mine: T.es.mine, newdoc: T.es.newdoc, logout: T.es.logout, empty: T.es.empty }, en: { mine: T.en.mine, newdoc: T.en.newdoc, logout: T.en.logout, empty: T.en.empty } })};
+  var lang; try { lang = localStorage.getItem("ff-lang"); } catch (e) {}
+  if (!lang) lang = /^es/i.test(navigator.language || "") ? "es" : "en";
+  if (lang !== "es") { document.documentElement.lang = "en"; [].forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = T.en[el.getAttribute("data-t")]; }); }
 })();
 </script>
 </body>

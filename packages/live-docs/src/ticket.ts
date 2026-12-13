@@ -68,3 +68,34 @@ export async function verifyBody(secret: string, body: string, sig: string | nul
 export async function signBody(secret: string, body: string): Promise<string> {
   return b64url(await crypto.subtle.sign("HMAC", await key(secret), enc.encode(body)));
 }
+
+/** Sesión de FancyFiles (cookie `ff_session`): quién entró con Google. Mismo formato y HMAC que el ticket. */
+export interface Session {
+  /** Llave de su instancia (`user:<u>`). */
+  u: string;
+  email: string;
+  name?: string;
+  exp: number;
+}
+
+export async function signSession(secret: string, s: Session): Promise<string> {
+  const payload = b64url(enc.encode(JSON.stringify({ ...s, k: "session" })));
+  const sig = await crypto.subtle.sign("HMAC", await key(secret), enc.encode(payload));
+  return `${payload}.${b64url(sig)}`;
+}
+
+export async function verifySession(secret: string, token: string | null | undefined): Promise<Session | null> {
+  if (!secret || !token) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  try {
+    const ok = await crypto.subtle.verify("HMAC", await key(secret), fromB64url(sig), enc.encode(payload));
+    if (!ok) return null;
+    const s = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as Session & { k?: string };
+    // `k` separa sesiones de tickets: un ticket de documento nunca sirve como sesión (y al revés no tiene u/email).
+    if (s.k !== "session" || !s.u || !s.email || typeof s.exp !== "number" || s.exp < Math.floor(Date.now() / 1000)) return null;
+    return { u: s.u, email: s.email, name: s.name, exp: s.exp };
+  } catch {
+    return null;
+  }
+}

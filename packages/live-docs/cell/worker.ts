@@ -20,10 +20,12 @@ import { normalizeBlock, newId, type Block } from "../src/blocks";
 // El editor del navegador (TipTap + Yjs), empaquetado por build.mjs.
 import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
 import { Docs } from "./doc-do";
-import { docInstance, type Namespace } from "./instances";
+import { docInstance, userInstance, type Namespace } from "./instances";
 import { pageHtml } from "./page";
-import { landingHtml } from "./landing";
-import { signBody, signTicket, verifyTicket, type Ticket } from "../src/ticket";
+import { docsHtml, landingHtml } from "./landing";
+import { cookie, finishGoogle, SESSION_COOKIE, startGoogle, type GoogleEnv } from "./google";
+
+import { signBody, signTicket, verifySession, verifyTicket, type Session, type Ticket } from "../src/ticket";
 import { accessFor, isAccess, type Access } from "../src/access";
 
 export { Docs };
@@ -40,7 +42,7 @@ export type Env = {
   EXPORT_URL?: string;
   /** Donde EasyBits recibe imágenes firmadas. Default: origen de CALLBACK_URL + /api/v2/live-docs/upload. */
   UPLOAD_URL?: string;
-};
+} & Omit<GoogleEnv, "SECRET" | "STATE" | "LOCAL_STATE">;
 
 const DO_ORIGIN = "http://do";
 
@@ -73,6 +75,39 @@ async function toDo(env: Env, path: string, t: Ticket, src: Request, init: Reque
   return docInstance(env, id).fetch(new Request(DO_ORIGIN + path, raw ? new Request(raw, { headers }) : { ...init, headers }));
 }
 
+/** Crea un documento en su instancia (la usan EasyBits por `POST /api/docs` y el login de FancyFiles). */
+async function createDoc(env: Env, t: Ticket, src: Request, body: { id?: string; title?: string; markdown?: string; blocks?: Block[]; access?: string }) {
+  const blocks = Array.isArray(body.blocks) ? body.blocks.map((b) => normalizeBlock(b, t.sub)).filter((b): b is Block => !!b) : undefined;
+  const id = body.id && /^[\w-]{6,40}$/.test(body.id) ? body.id : newId();
+  const r = await toDo(env, `/create?id=${id}`, t, src, {
+    method: "POST",
+    body: JSON.stringify({ id, title: body.title || "Sin título", blocks, markdown: String(body.markdown || ""), ...(isAccess(body.access) ? { access: body.access } : {}) }),
+  });
+  return { id, r };
+}
+
+const SESSION_TTL_LINK = 30 * 86400;
+/** Liga personal del dueño a su documento: entra verificado, con su nombre (como la invitación por correo). */
+async function ownerLink(env: Env, origin: string, s: Session, doc: string) {
+  const exp = Math.min(s.exp, Math.floor(Date.now() / 1000) + SESSION_TTL_LINK);
+  const token = await signTicket(env.SECRET, { doc, role: "edit", exp, sub: s.email, name: s.name || s.email.split("@")[0], via: "personal" });
+  return `${origin}/d/${doc}?t=${token}`;
+}
+
+/** Documento nuevo en blanco del usuario de la sesión: lo crea, lo anota en su lista y da su liga. */
+async function newDocFor(env: Env, src: Request, origin: string, s: Session) {
+  const author = s.name || s.email.split("@")[0];
+  const t: Ticket = { doc: "*", role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: author };
+  const { id, r } = await createDoc(env, t, src, { title: "Sin título", access: "invited" });
+  if (!r.ok) throw new Error(`no se pudo crear el documento (${r.status})`);
+  await userInstance(env, s.u).fetch(new Request("http://do/user/docs", { method: "POST", body: JSON.stringify({ doc: id, title: "Sin título" }) }));
+  return ownerLink(env, origin, s, id);
+}
+
+const session = (env: Env, req: Request) => verifySession(env.SECRET, cookie(req, SESSION_COOKIE));
+const html = (body: string, status = 200) =>
+  new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
 const isLink = (t: Ticket) => t.role !== "admin" && t.via !== "personal";
 
 /** Acceso general del documento y el rol real del ticket (una liga anónima puede valer menos que lo que dice). */
@@ -104,7 +139,37 @@ export default {
         },
       });
 
+    // Entrar con Google (app propia de FancyFiles); usuarios en su instancia y sesión en cookie firmada.
+    if (p.startsWith("/auth/") && url.hostname.startsWith("www.")) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 302);
+    }
+    if (p === "/auth/google") return startGoogle(req, env);
+    if (p === "/auth/google/callback") return finishGoogle(req, env, (s) => newDocFor(env, req, url.origin, s));
+    if (p === "/logout") {
+      return new Response(null, { status: 302, headers: { location: "/", "set-cookie": `${SESSION_COOKIE}=; Path=/; Max-Age=0` } });
+    }
+    if (p === "/new" && req.method === "POST") {
+      const s = await session(env, req);
+      if (!s) return Response.redirect(`${url.origin}/auth/google`, 302);
+      // Sólo desde nuestras páginas (la cookie es SameSite=Lax, y esto cierra el resto).
+      const origin = req.headers.get("origin");
+      if (origin && origin !== url.origin) return json({ error: "origen no permitido" }, 403);
+      return Response.redirect(await newDocFor(env, req, url.origin, s), 303);
+    }
+    if (p === "/docs") {
+      const s = await session(env, req);
+      if (!s) return Response.redirect(`${url.origin}/auth/google`, 302);
+      const r = await userInstance(env, s.u).fetch(new Request("http://do/user/docs"));
+      const { docs } = (await r.json()) as { docs: { doc: string; title: string; createdAt: number }[] };
+      const items = await Promise.all(docs.map(async (d) => ({ ...d, url: await ownerLink(env, url.origin, s, d.doc) })));
+      return html(docsHtml(s, items));
+    }
     if (p === "/health") return new Response("ok\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (p === "/") {
+      const s = await session(env, req);
+      if (s) return html(landingHtml(s));
+    }
     if (p === "/") return new Response(landingHtml(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
 
     if (p === "/assets/client.js")
@@ -128,12 +193,7 @@ export default {
       const t = await verifyTicket(env.SECRET, tokenOf(req, url), "*");
       if (t?.role !== "admin") return json({ error: "no autorizado" }, 401);
       const body = (await req.json().catch(() => ({}))) as { id?: string; title?: string; markdown?: string; blocks?: Block[]; access?: string };
-      const blocks = Array.isArray(body.blocks) ? body.blocks.map((b) => normalizeBlock(b, t.sub)).filter((b): b is Block => !!b) : undefined;
-      const id = body.id && /^[\w-]{6,40}$/.test(body.id) ? body.id : newId();
-      return toDo(env, `/create?id=${id}`, t, req, {
-        method: "POST",
-        body: JSON.stringify({ id, title: body.title || "Sin título", blocks, markdown: String(body.markdown || ""), ...(isAccess(body.access) ? { access: body.access } : {}) }),
-      });
+      return (await createDoc(env, t, req, body)).r;
     }
 
     m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/upload|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?)?$/);

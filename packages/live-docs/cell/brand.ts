@@ -1,0 +1,2 @@
+// Logo de FancyFiles: dos F escalonadas (dos personas escribiendo juntas), ámbar y tinta. Fuente: cell/logo.svg.
+export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 64 64"><g fill="#F5A623"><rect width="26" height="9"/><rect width="8" height="34"/><path d="M0 14H26A10 10 0 0 0 16 24H0z"/></g><g fill="#16130F"><rect x="26" y="14" width="16" height="9"/><rect x="16" y="23" width="10" height="25"/><rect x="16" y="29" width="23" height="7"/></g></svg>`;

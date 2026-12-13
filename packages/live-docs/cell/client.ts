@@ -480,7 +480,7 @@ async function main() {
   const paintMeta = () => {
     const t = String(meta.get("title") ?? "");
     if (document.activeElement !== titleEl && titleEl.textContent !== t) titleEl.textContent = t;
-    document.title = (t || "Documento") + " · EasyBits";
+    document.title = (t || "Documento") + " · FancyFiles";
     $("crumbTitle").textContent = t || "Sin título";
     const authors = (meta.get("authors") as string[] | undefined) ?? [];
     const [first, ...rest] = authors;
@@ -494,6 +494,17 @@ async function main() {
   });
   setInterval(paintMeta, 30_000);
   titleEl.addEventListener("input", () => meta.set("title", titleEl.innerText.trim()));
+  // «Sin título» se selecciona completo al hacer clic: escribir lo sustituye (sólo el título por defecto).
+  titleEl.addEventListener("focus", () => {
+    if (!canEdit || titleEl.textContent?.trim() !== "Sin título") return;
+    requestAnimationFrame(() => {
+      const r = document.createRange();
+      r.selectNodeContents(titleEl);
+      const sel = getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+    });
+  });
   titleEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();

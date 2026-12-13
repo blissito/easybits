@@ -36,7 +36,7 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "./drizzle/migrations";
 import * as schema from "./db/schema";
-import { alarms, checkpoints, docs, edits, invites, wakeups, yclients, yupdates } from "./db/schema";
+import { alarms, checkpoints, docs, edits, invites, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
 import { clockInstance, docInstance, type HasState } from "./instances";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
@@ -553,6 +553,37 @@ export class Docs extends DurableObject<Env> {
     }
   }
 
+  // ── Usuarios ──────────────────────────────────────────────────────────────
+
+  private async userRoute(req: Request, path: string): Promise<Response> {
+    const now = Date.now();
+    if (path === "/user/login" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { email?: string; name?: string; picture?: string };
+      const email = String(b.email || "").trim().toLowerCase();
+      if (!email) return json({ error: "falta email" }, 400);
+      const name = b.name ? String(b.name).slice(0, 120) : null;
+      const picture = b.picture ? String(b.picture).slice(0, 500) : null;
+      this.db
+        .insert(users)
+        .values({ email, name, picture, createdAt: now, lastLoginAt: now })
+        .onConflictDoUpdate({ target: users.email, set: { name, picture, lastLoginAt: now } })
+        .run();
+      return json({ ok: true });
+    }
+    if (path === "/user/docs" && req.method === "GET") {
+      const rows = this.db.select().from(userDocs).orderBy(desc(userDocs.createdAt)).limit(500).all();
+      return json({ docs: rows });
+    }
+    if (path === "/user/docs" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { doc?: string; title?: string };
+      if (!b.doc) return json({ error: "falta doc" }, 400);
+      const title = String(b.title || "Sin título").slice(0, 200);
+      this.db.insert(userDocs).values({ doc: b.doc, title, createdAt: now }).onConflictDoUpdate({ target: userDocs.doc, set: { title } }).run();
+      return json({ ok: true });
+    }
+    return json({ error: "no encontrado" }, 404);
+  }
+
   // ── Rutas internas ────────────────────────────────────────────────────────
 
   async fetch(req: Request): Promise<Response> {
@@ -570,6 +601,8 @@ export class Docs extends DurableObject<Env> {
       await this.alarm();
       return json({ ok: true });
     }
+    // Usuario de FancyFiles (instancia `user:<hash>`; el worker nunca expone estas rutas).
+    if (url.pathname.startsWith("/user/")) return this.userRoute(req, url.pathname);
 
     const ticketRole = (req.headers.get("x-role") || "view") as Role;
     const sub = decodeURIComponent(req.headers.get("x-sub") || "") || undefined;

@@ -116,3 +116,23 @@ export const alarms = sqliteTable(
   },
   (t) => [index("alarms_at").on(t.at), index("alarms_doc").on(t.doc)],
 );
+
+/**
+ * Usuarios de FancyFiles: cada uno en su propia instancia `user:<sha256(correo) corto>` (nunca el correo
+ * crudo en el nombre: sale en registros y paneles). Una fila por instancia.
+ */
+export const users = sqliteTable("users", {
+  email: text("email").primaryKey(),
+  name: text("name"),
+  picture: text("picture"),
+  createdAt: integer("created_at").notNull(),
+  lastLoginAt: integer("last_login_at").notNull(),
+});
+
+/** Documentos de ese usuario (el índice para «Mis documentos»; el documento vive en `doc:<id>`). */
+export const userDocs = sqliteTable("user_docs", {
+  doc: text("doc").primaryKey(),
+  title: text("title").notNull(),
+  role: text("role").notNull().default("owner"),
+  createdAt: integer("created_at").notNull(),
+});
