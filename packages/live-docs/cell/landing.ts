@@ -20,7 +20,8 @@ const T = {
   es: {
     title: "FancyFiles · Escriban juntos y sepan quién escribió qué",
     desc: "Documentos, contratos, formularios y tablas que llenan tus clientes, tu equipo y tu agente a la vez: cada letra queda a nombre de quien la escribió.",
-    signin: "Entrar con EasyBits",
+    signin: "Entrar con Google",
+    eb: "Entrar con EasyBits",
     eyebrow: "Documentos en vivo",
     h1a: "Escriban juntos.",
     h1b: "Sepan quién escribió qué.",
@@ -46,7 +47,8 @@ const T = {
   en: {
     title: "FancyFiles · Write together and know who wrote what",
     desc: "Documents, contracts, forms and tables your clients, your team and your agent fill in together: every letter stays signed with the name of whoever wrote it.",
-    signin: "Sign in with EasyBits",
+    signin: "Sign in with Google",
+    eb: "Sign in with EasyBits",
     eyebrow: "Live documents",
     h1a: "Write together.",
     h1b: "Know who wrote what.",
@@ -127,6 +129,10 @@ export function landingHtml(): string {
   .lang button { border:0; background:none; font:inherit; font-weight:500; letter-spacing:.02em; color:var(--muted); padding:.42em .72em; border-radius:999px; cursor:pointer; transition:background .2s, color .2s; }
   .lang button[aria-pressed="true"] { background:var(--ink); color:#fff; }
   .lang button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .gbtn { display:inline-flex; align-items:center; gap:.55em; cursor:pointer; font-family:inherit; color:var(--ink); }
+  .gbtn .g { width:1.1em; height:1.1em; flex:none; }
+  button.cta { border:0; cursor:pointer; font-family:inherit; }
+  footer a.eb { font-weight:400; color:var(--muted); }
   .ghost:hover { border-color:#d3cdc2; color:var(--ink); }
 
   main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:clamp(24px, 4.4vw, 72px); min-height:0; }
@@ -238,7 +244,9 @@ export function landingHtml(): string {
   <a class="logo" href="/" aria-label="FancyFiles"><img src="${LOGO}" alt="" width="64" height="64">FancyFiles</a>
   <div class="navr">
     <div class="lang" role="group" aria-label="Idioma / Language"><button type="button" data-lang="es" aria-pressed="true">ES</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
-    <a class="ghost" href="https://www.easybits.cloud/login" data-t="signin">${t.signin}</a>
+    <!-- Entrar con Google: por ahora pasa por el login de Google de EasyBits (las cuentas viven allá). -->
+    <form id="glogin" method="post" action="https://www.easybits.cloud/login"><input type="hidden" name="auth" value="google"></form>
+    <button class="ghost gbtn" type="submit" form="glogin"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.4V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg><span data-t="signin">${t.signin}</span></button>
   </div>
 </nav>
 
@@ -247,7 +255,7 @@ export function landingHtml(): string {
     <div class="eyebrow rise"><i class="dot"></i><span data-t="eyebrow">${t.eyebrow}</span></div>
     <h1 class="rise" style="--d:.06s"><span data-t="h1a">${t.h1a}</span> <span class="b" data-t="h1b">${t.h1b}</span></h1>
     <p class="lead rise" style="--d:.12s" data-t="lead">${t.lead}</p>
-    <a class="cta rise" style="--d:.18s" href="https://www.easybits.cloud/login"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <button class="cta rise" style="--d:.18s" type="submit" form="glogin"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <p class="price rise" style="--d:.24s"><span><b data-t="p1a">${t.p1a}</b> <span data-t="p1b">${t.p1b}</span></span><span class="sep">·</span><span data-t="p2">${t.p2}</span><span class="sep">·</span><span data-t="p3">${t.p3}</span></p>
   </div>
 
@@ -279,7 +287,7 @@ export function landingHtml(): string {
 </main>
 
 <footer>
-  <span><span data-t="by">${t.by}</span> <a href="https://www.easybits.cloud">EasyBits</a></span>
+  <span><span data-t="by">${t.by}</span> <a href="https://www.easybits.cloud">EasyBits</a> · <a class="eb" href="https://www.easybits.cloud/login" data-t="eb">${t.eb}</a></span>
   <span class="mx" data-t="made">${t.made}</span>
 </footer>
 
