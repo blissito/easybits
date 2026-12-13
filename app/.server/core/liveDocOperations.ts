@@ -35,6 +35,21 @@ function liveDocsClient(): LiveDocsClient {
   return (client ??= createLiveDocsClient({ baseUrl, secret }));
 }
 
+/**
+ * El documento que pide la célula. Los que se crean por EasyBits (API, MCP, CLI) tienen fila con dueño;
+ * los que nacen en FancyFiles con su propio login viven sólo en la célula: para esos, los servicios
+ * (imágenes, invitar, exportar) corren a nombre de la cuenta de servicio de la app (LIVE_DOCS_OWNER_EMAIL).
+ */
+async function cellDoc(cellDocId: string): Promise<LiveDoc> {
+  const d = await db.liveDoc.findFirst({ where: { cellDocId } });
+  if (d) return d;
+  const email = (process.env.LIVE_DOCS_OWNER_EMAIL || "").trim().toLowerCase();
+  const owner = email ? await db.user.findUnique({ where: { email }, select: { id: true } }) : null;
+  if (!owner) throw bad("Documento no encontrado", 404);
+  const now = new Date();
+  return { id: `cell:${cellDocId}`, ownerId: owner.id, cellDocId, title: "Documento", createdAt: now, updatedAt: now };
+}
+
 const record = (d: LiveDoc): LiveDocRecord => ({ id: d.id, docId: d.cellDocId, title: d.title, createdAt: d.createdAt, updatedAt: d.updatedAt });
 
 /** El servicio de documentos vivos de ESTA cuenta. Los errores del cliente salen como Response HTTP. */
@@ -138,8 +153,7 @@ export async function exportFromCell(rawBody: string, signature: string | null) 
   const b = JSON.parse(rawBody) as { doc: string; format: string; at: number };
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Petición vencida", 401);
   if (!isExportFormat(b.format)) throw bad("format: pdf | docx | xlsx | csv");
-  const d = await db.liveDoc.findFirst({ where: { cellDocId: String(b.doc) } });
-  if (!d) throw bad("Documento no encontrado", 404);
+  const d = await cellDoc(String(b.doc));
   const snap = await liveDocsClient().get(d.cellDocId);
   return exportLiveDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, b.format as ExportFormat);
 }
@@ -169,8 +183,7 @@ export async function uploadFromCell(bytes: Buffer, metaRaw: string | null, sign
   if (bytes.length !== m.size || bytes.length > 10 * 1024 * 1024) throw bad("Tamaño inválido", 400);
   if (createHash("sha256").update(bytes).digest("hex") !== m.sha256) throw bad("La imagen no coincide con la firma", 401);
   if (imageTypeOf(bytes) !== m.type) throw bad("El archivo no es una imagen PNG, JPG, GIF o WebP", 415);
-  const d = await db.liveDoc.findFirst({ where: { cellDocId: String(m.doc) } });
-  if (!d) throw bad("Documento no encontrado", 404);
+  const d = await cellDoc(String(m.doc));
   const ctx = await ownerContext(d.ownerId);
   if (!ctx) throw bad("Dueño no encontrado", 404);
   const { url, fileId } = await storeRender(ctx, bytes, m.type, `doc-${d.cellDocId}-${String(m.name || "imagen")}`, ext);
@@ -182,8 +195,7 @@ export async function inviteFromCell(rawBody: string, signature: string | null) 
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
   const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; at: number };
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Invitación vencida", 401);
-  const d = await db.liveDoc.findFirst({ where: { cellDocId: String(b.doc) } });
-  if (!d) throw bad("Documento no encontrado", 404);
+  const d = await cellDoc(String(b.doc));
   const now = Date.now();
   const recent = (inviteLog.get(d.id) ?? []).filter((t) => now - t < 3_600_000);
   if (recent.length >= INVITES_PER_HOUR) throw bad("Demasiadas invitaciones en una hora para este documento. Intenta más tarde.", 429);
