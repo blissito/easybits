@@ -104,6 +104,18 @@ async function newDocFor(env: Env, src: Request, origin: string, s: Session) {
   return ownerLink(env, origin, s, id);
 }
 
+/** Borra en EasyBits las imágenes de un documento ya borrado (firmado; reintenta: un blob huérfano no se ve y cuesta). */
+async function purgeImages(env: Env, doc: string): Promise<boolean> {
+  const target = env.CALLBACK_URL ? new URL("/api/v2/live-docs/purge", env.CALLBACK_URL).href : "";
+  if (!target) return false;
+  for (let i = 0; i < 3; i++) {
+    const payload = JSON.stringify({ doc, at: Date.now() });
+    const r = await fetch(target, { method: "POST", headers: { "content-type": "application/json", "x-eb-signature": await signBody(env.SECRET, payload) }, body: payload }).catch(() => null);
+    if (r?.ok) return true;
+  }
+  return false;
+}
+
 const session = (env: Env, req: Request) => verifySession(env.SECRET, cookie(req, SESSION_COOKIE));
 const html = (body: string, status = 200) =>
   new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
@@ -157,12 +169,33 @@ export default {
       if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
       return Response.redirect(await newDocFor(env, req, publicOrigin(url), s), 303);
     }
+    // Borrar uno de MIS documentos: el documento, sus imágenes en EasyBits (sin blobs huérfanos) y la fila de la lista.
+    if (p === "/docs/delete" && req.method === "POST") {
+      const s = await session(env, req);
+      if (!s) return json({ error: "sin sesión" }, 401);
+      const origin = req.headers.get("origin");
+      if (origin && origin !== publicOrigin(url)) return json({ error: "origen" }, 403);
+      const doc = String((await req.formData().catch(() => null))?.get("doc") || "");
+      const mine = (await (await userInstance(env, s.u).fetch(new Request("http://do/user/docs"))).json()) as { docs: { doc: string }[] };
+      if (!mine.docs.some((d) => d.doc === doc)) return json({ error: "no es tuyo" }, 404);
+      const t: Ticket = { doc, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: s.email };
+      const del = await toDo(env, `/doc?id=${doc}`, t, req, { method: "DELETE" });
+      if (!del.ok && del.status !== 404) return json({ error: "no se pudo borrar" }, 502);
+      if (!(await purgeImages(env, doc))) console.log(JSON.stringify({ level: "error", where: "purge", doc }));
+      await userInstance(env, s.u).fetch(new Request(`http://do/user/docs?doc=${doc}`, { method: "DELETE" }));
+      return Response.redirect(`${publicOrigin(url)}/docs`, 303);
+    }
     if (p === "/docs") {
       const s = await session(env, req);
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
       const r = await userInstance(env, s.u).fetch(new Request("http://do/user/docs"));
       const { docs } = (await r.json()) as { docs: { doc: string; title: string; createdAt: number }[] };
-      const items = await Promise.all(docs.map(async (d) => ({ ...d, url: await ownerLink(env, publicOrigin(url), s, d.doc) })));
+      const items = await Promise.all(
+        docs.map(async (d) => {
+          const m = (await docInstance(env, d.doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${d.doc}`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { title: string; updatedAt: number } | null;
+          return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: await ownerLink(env, publicOrigin(url), s, d.doc) };
+        }),
+      );
       return html(docsHtml(s, items));
     }
     if (p === "/health") return new Response("ok\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -184,7 +217,7 @@ export default {
       if (!t) return new Response("Liga vencida o inválida.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
       if (isLink(t) && (await accessOf(env, m[1], t, req))?.role === null)
         return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-      return new Response(pageHtml(m[1], CLIENT_VERSION), {
+      return new Response(pageHtml(m[1], CLIENT_VERSION, !!(await session(env, req))), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" },
       });
     }

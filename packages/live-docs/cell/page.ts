@@ -1,7 +1,7 @@
 import { MARK } from "./brand";
 // La página de un documento vivo: el cascarón HTML + estilos. El editor (TipTap + Yjs) vive en
 // `client.ts`, que el build empaqueta aparte y el worker sirve en /assets/client.js.
-export function pageHtml(docId: string, assetVersion: string): string {
+export function pageHtml(docId: string, assetVersion: string, signedIn = false): string {
   const id = docId.replace(/[^\w-]/g, "");
   return `<!doctype html>
 <html lang="es">
@@ -241,7 +241,7 @@ export function pageHtml(docId: string, assetVersion: string): string {
 </head>
 <body>
 <header><div class="bar">
-  <div class="crumb"><a class="home" href="/" aria-label="FancyFiles">${MARK}<b>FancyFiles</b></a><span>‹</span><span id="crumbTitle"></span></div>
+  <div class="crumb"><a class="home" href="${signedIn ? "/docs" : "/"}" aria-label="${signedIn ? "Mis documentos" : "FancyFiles"}" title="${signedIn ? "Mis documentos" : "FancyFiles"}">${MARK}<b>FancyFiles</b></a><span>‹</span><span id="crumbTitle"></span></div>
   <span class="live off" id="live"><i></i><span>conectando…</span></span>
   <div class="grow"></div>
   <div class="here"><span>Aquí ahora:</span><div class="avatars" id="avatars"></div></div>

@@ -26,6 +26,8 @@ const T = {
     newdoc: "Nuevo documento",
     logout: "Salir",
     empty: "Todavía no tienes documentos.",
+    del: "Borrar",
+    confirmDel: "¿Borrar este documento y sus imágenes? No se puede deshacer.",
     eb: "Entrar con EasyBits",
     eyebrow: "Documentos en vivo",
     h1a: "Escriban juntos.",
@@ -57,6 +59,8 @@ const T = {
     newdoc: "New document",
     logout: "Sign out",
     empty: "No documents yet.",
+    del: "Delete",
+    confirmDel: "Delete this document and its images? This cannot be undone.",
     eb: "Sign in with EasyBits",
     eyebrow: "Live documents",
     h1a: "Write together.",
@@ -417,11 +421,17 @@ export function landingHtml(who?: Visitor): string {
 }
 
 /** «Mis documentos»: la lista del usuario (sale de su instancia `user:<hash>`), con su liga personal a cada uno. */
-export function docsHtml(who: Visitor, items: { url: string; title: string; createdAt: number }[]): string {
+export function docsHtml(who: Visitor, items: { doc: string; url: string; title: string; createdAt: number }[]): string {
   const t = T.es;
   const fmt = (ms: number) => new Date(ms).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+  // Cada documento es una carpeta de vidrio (receta glass-folder de ~/fixter2025, en ámbar): la tapa se abre
+  // al pasar el cursor y deja asomar la hoja. CSS puro.
   const list = items.length
-    ? items.map((d) => `<a class="doc" href="${escHtml(d.url)}"><span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a>`).join("")
+    ? `<div class="grid">${items
+        .map(
+          (d) => `<div class="item"><a class="card" href="${escHtml(d.url)}"><span class="folder"><svg class="plate" viewBox="0 0 180 156" aria-hidden="true"><path d="M8 26 Q8 16 18 16 H66 Q72 16 75 20 L84 30 H162 Q172 30 172 40 V148 H8 Z" fill="#e2951b"/></svg><span class="inside"><i></i><i></i><i class="s"></i></span><span class="stage"><span class="flap"></span></span></span><span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a><form method="post" action="/docs/delete" class="del" onsubmit="return confirm(this.dataset.q)" data-q="${t.confirmDel}"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit" title="${t.del}" aria-label="${t.del}">×</button></form></div>`,
+        )
+        .join("")}</div>`
     : `<p class="none" data-t="empty">${t.empty}</p>`;
   return `<!doctype html>
 <html lang="es-MX">
@@ -442,11 +452,35 @@ export function docsHtml(who: Visitor, items: { url: string; title: string; crea
   h1 { font-size:30px; letter-spacing:-.025em; margin:0; }
   .head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
   .cta { border:0; cursor:pointer; font:500 14.5px Geist, sans-serif; background:var(--ink); color:#fff; border-radius:999px; padding:.7em 1.25em; }
-  .list { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
-  .doc { display:flex; justify-content:space-between; gap:16px; padding:15px 18px; border-top:1px solid var(--line); }
-  .doc:first-child { border-top:0; } .doc:hover { background:#fcfbf8; }
-  .ttl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .when { color:var(--muted); font-size:13.5px; flex:none; }
-  .none { margin:0; padding:28px 18px; color:var(--muted); text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:14px; }
+  .card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:18px 10px 14px; border-radius:16px; border:1px solid transparent; transition:background .25s, border-color .25s; }
+  .card:hover { background:var(--card); border-color:var(--line); }
+  .item { position:relative; } .item .card { height:100%; }
+  .del { position:absolute; top:6px; right:6px; margin:0; opacity:0; transition:opacity .2s; }
+  .item:hover .del, .del:focus-within { opacity:1; }
+  .del button { width:26px; height:26px; border-radius:50%; border:1px solid var(--line); background:var(--card); color:var(--muted); font:16px/1 Geist, sans-serif; cursor:pointer; }
+  .del button:hover { color:#b42318; border-color:#f3c5c0; }
+  @media (hover: none) { .del { opacity:1; } }
+  .ttl { font-weight:500; font-size:14px; max-width:100%; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:6px; }
+  .when { color:var(--muted); font-size:12.5px; }
+  .none { margin:0; padding:40px 18px; color:var(--muted); text-align:center; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  /* carpeta de vidrio */
+  .folder { position:relative; width:112px; height:97px; }
+  .folder:after { content:""; position:absolute; left:8%; right:8%; bottom:-8%; height:16%; border-radius:50%; background:#000; opacity:.18; filter:blur(8px); z-index:-1; }
+  .plate { position:absolute; inset:0; width:100%; height:100%; }
+  .inside { position:absolute; left:14%; right:14%; top:22%; height:50%; border-radius:6px; background:#fff; border:1px solid #eadfcf;
+    padding:9% 10%; display:flex; flex-direction:column; gap:12%; opacity:0; transform:translateY(30%);
+    transition:opacity 1s cubic-bezier(.22,1,.36,1), transform 1s cubic-bezier(.22,1,.36,1); }
+  .inside i { display:block; height:3px; border-radius:2px; background:#d9d2c6; } .inside i.s { width:60%; background:#f5a623; }
+  .stage { position:absolute; inset:0; perspective:700px; }
+  .flap { position:absolute; left:-3.5%; right:-3.5%; top:21%; bottom:3%; transform-origin:bottom; border-radius:14% 14% 12% 12% / 18% 18% 14% 14%;
+    background:rgba(245,166,35,.6); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.7), inset 0 0 4px 1px rgba(150,90,10,.2);
+    transition:transform 1s cubic-bezier(.65,0,.35,1), background-color 1s, box-shadow 1s, backdrop-filter 1s; }
+  .card:hover .flap, .card:focus-visible .flap { transform:rotateX(-32deg); background:rgba(245,166,35,.16); backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.8), inset 0 0 14px 5px rgba(190,120,20,.55); transition-duration:1.6s; transition-timing-function:cubic-bezier(.16,1,.3,1); }
+  .card:hover .inside, .card:focus-visible .inside { opacity:1; transform:translateY(-22%); }
+  @media (prefers-reduced-motion: reduce) { .flap, .inside { transition:none; } }
 </style>
 </head>
 <body>

@@ -581,6 +581,11 @@ export class Docs extends DurableObject<Env> {
       this.db.insert(userDocs).values({ doc: b.doc, title, createdAt: now }).onConflictDoUpdate({ target: userDocs.doc, set: { title } }).run();
       return json({ ok: true });
     }
+    if (path === "/user/docs" && req.method === "DELETE") {
+      const doc = new URL(req.url).searchParams.get("doc") || "";
+      this.db.delete(userDocs).where(eq(userDocs.doc, doc)).run();
+      return json({ ok: true });
+    }
     return json({ error: "no encontrado" }, 404);
   }
 
@@ -650,6 +655,11 @@ export class Docs extends DurableObject<Env> {
       return json(this.snapshot(body.id), 201);
     }
 
+    // Título y fecha sin cargar el Y.Doc: para «Mis documentos».
+    if (url.pathname === "/meta") {
+      const h = this.head(id);
+      return h ? json({ title: h.title, updatedAt: h.updatedAt }) : json({ error: "not found" }, 404);
+    }
     if (url.pathname === "/doc") {
       if (!this.head(id)) return json({ error: "not found" }, 404);
       if (req.method === "DELETE") {
