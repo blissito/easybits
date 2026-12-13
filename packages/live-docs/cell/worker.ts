@@ -200,6 +200,8 @@ export default {
       );
       return html(docsHtml(s, items));
     }
+    // Search Console: comprueba que fancyfiles.app es nuestro (lo pide Google para verificar la marca del login).
+    if (p === "/google670f639721f8e71f.html") return new Response("google-site-verification: google670f639721f8e71f.html", { headers: { "content-type": "text/html; charset=utf-8" } });
     if (p === "/privacidad" || p === "/privacy") return html(privacyHtml());
     if (p === "/terminos" || p === "/terms") return html(termsHtml());
     if (p === "/health") return new Response("ok\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
