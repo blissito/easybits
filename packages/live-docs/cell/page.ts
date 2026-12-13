@@ -281,7 +281,12 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   @media (max-width:900px) { .hbtn span { display:none; } .history { width:100%; } }
   @media (max-width:640px) { .wrap { padding:0 18px; } #title { font-size:32px; } .here > span, .crumb b { display:none; } }
   /* Con poco ancho, «Aquí ahora» se quita antes que partir renglones: los avatares ya lo dicen. */
+  /* La barra nunca parte renglones: todo queda en una línea y sólo el título se encoge (con «…»). Con poco
+     ancho se quitan primero las etiquetas de texto; los íconos y avatares se quedan. */
+  .bar > * { flex:none; white-space:nowrap; } .bar > .crumb { flex:0 1 auto; min-width:0; } .bar > .grow { flex:1 1 0; }
+  .crumb > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
   @media (max-width:1100px) { .here > span { display:none; } }
+  @media (max-width:900px) { .bar .hbtn > span { display:none; } }
 </style>
 </head>
 <body>
