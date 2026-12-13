@@ -294,6 +294,10 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .sp-card { position:absolute; z-index:60; max-width:300px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(15,23,42,.14); padding:10px 12px; font:13px/1.45 Inter, sans-serif; }
   .sp-card p { margin:0 0 8px; color:#374151; } .sp-opts { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; } .sp-opts small { color:var(--muted); }
   .sp-fix { border:0; background:#eef4ff; color:#1d4ed8; font:600 13px Inter, sans-serif; border-radius:8px; padding:5px 10px; cursor:pointer; } .sp-fix:hover { background:#dbe7ff; }
+  .sp-menu { min-width:240px; } .sp-switch { display:flex; align-items:center; gap:8px; font-weight:600; color:#111827; cursor:pointer; }
+  .sp-h { margin:10px 0 6px !important; color:var(--muted) !important; font-size:12.5px; } .sp-ignored { display:flex; flex-wrap:wrap; gap:6px; max-height:160px; overflow:auto; }
+  .sp-ignored span { display:inline-flex; align-items:center; gap:4px; background:#f3f4f6; border-radius:999px; padding:2px 4px 2px 10px; font-size:12.5px; }
+  .sp-ignored button { border:0; background:none; cursor:pointer; color:var(--muted); font-size:15px; line-height:1; width:20px; height:20px; border-radius:50%; } .sp-ignored button:hover { background:#e5e7eb; color:#111827; }
   .sp-ign { border:0; background:none; padding:0; color:var(--muted); font:12.5px Inter, sans-serif; cursor:pointer; } .sp-ign:hover { color:#111827; }
 </style>
 </head>

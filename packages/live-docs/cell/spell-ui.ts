@@ -157,6 +157,8 @@ export function setupSpelling(
         editor.view.dispatch(editor.state.tr.insertText(rep, from, to));
         results.get(id)!.matches.splice(Number(i), 1);
         close();
+        // Se quita al instante (el bloque cambió de huella); lo demás del bloque vuelve con la siguiente revisión.
+        repaint();
         editor.commands.focus();
       };
       row.append(btn);
@@ -197,10 +199,60 @@ export function setupSpelling(
     else repaint();
   }
   opts.button.hidden = false;
-  opts.button.onclick = () => {
-    set(!on);
-    opts.toast(on ? "Ortografía prendida" : "Ortografía apagada");
+  // El botón abre un menú (como el diccionario personal de Google Docs): prender/apagar y las palabras
+  // ignoradas, cada una con su ✕ para que se vuelva a revisar.
+  const menu = document.createElement("div");
+  menu.className = "sp-card sp-menu";
+  menu.hidden = true;
+  document.body.append(menu);
+  const paintMenu = () => {
+    menu.innerHTML = "";
+    const sw = document.createElement("label");
+    sw.className = "sp-switch";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = on;
+    cb.onchange = () => {
+      set(cb.checked);
+      opts.toast(on ? "Ortografía prendida" : "Ortografía apagada");
+    };
+    sw.append(cb, document.createTextNode(" Revisar ortografía"));
+    menu.append(sw);
+    const words = [...ignored()];
+    const h = document.createElement("p");
+    h.className = "sp-h";
+    h.textContent = words.length ? `Palabras ignoradas (${words.length})` : "No has ignorado ninguna palabra.";
+    menu.append(h);
+    const list = document.createElement("div");
+    list.className = "sp-ignored";
+    for (const w of words) {
+      const chip = document.createElement("span");
+      chip.textContent = w;
+      const x = document.createElement("button");
+      x.type = "button";
+      x.title = `Volver a revisar «${w}»`;
+      x.textContent = "×";
+      x.onclick = () => {
+        localStorage.setItem(IGNORED, JSON.stringify(words.filter((v) => v !== w)));
+        paintMenu();
+        repaint();
+        opts.toast(`«${w}» se vuelve a revisar`);
+      };
+      chip.append(x);
+      list.append(chip);
+    }
+    menu.append(list);
   };
+  opts.button.onclick = (e) => {
+    e.stopPropagation();
+    if (!menu.hidden) return void (menu.hidden = true);
+    paintMenu();
+    const r = opts.button.getBoundingClientRect();
+    menu.hidden = false;
+    menu.style.top = `${r.bottom + 6 + scrollY}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+  };
+  document.addEventListener("mousedown", (e) => !menu.contains(e.target as Node) && e.target !== opts.button && !opts.button.contains(e.target as Node) && (menu.hidden = true));
   editor.on("update", schedule);
   set(on);
 }
