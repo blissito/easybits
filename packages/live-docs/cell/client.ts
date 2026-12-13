@@ -16,7 +16,7 @@ import { WebsocketProvider } from "y-websocket";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { AuthorHighlight, authorKey, fromB64, makeAttribution, YChange, YChangeBlocks, type Author } from "./authorship";
 
-type User = { name: string; color: string; sid: number; role?: string; avatar?: string };
+type User = { name: string; color: string; sid: number; role?: string; avatar?: string; tz?: string };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const COLORS = ["#e11d48", "#7c3aed", "#0891b2", "#16a34a", "#ea580c", "#db2777", "#2563eb", "#ca8a04"];
@@ -177,7 +177,7 @@ async function main() {
   const ydoc = new Y.Doc();
   const wsBase = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/docs/${encodeURIComponent(DOC)}`;
   const provider = new WebsocketProvider(wsBase, "ws", ydoc, { params: { t: TOKEN } });
-  const me: User = { name, color: colorFor(name), sid: ydoc.clientID, role: ROLE, avatar: profile.avatar };
+  const me: User = { name, color: colorFor(name), sid: ydoc.clientID, role: ROLE, avatar: profile.avatar, tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
   provider.awareness.setLocalStateField("user", me);
 
   const sheet = $("sheet");
@@ -545,7 +545,7 @@ async function main() {
         paintAvatar(a, u);
         a.title = clientId === ydoc.clientID ? `${u.name} (tú)` : `${u.name}${u.role === "view" ? " · sólo lectura" : ""} · clic para ir a donde está`;
         if (u.role === "view") a.classList.add("viewer");
-        a.onclick = () => jumpTo(clientId, st);
+        a.onclick = () => showCard(clientId, st, a);
         box.append(a);
       }
       if (clientId === ydoc.clientID) return;
@@ -561,7 +561,7 @@ async function main() {
         el.className = "pointer";
         el.style.setProperty("--c", u.color);
         const c = chip(u);
-        c.onclick = () => showCard(clientId, st);
+        c.onclick = () => showCard(clientId, st, c);
         el.append(c);
         sheet.append(el);
         pointers.set(clientId, el);
@@ -620,7 +620,11 @@ async function main() {
   }
   addEventListener("resize", () => requestAnimationFrame(() => (paintRemoteCells(), paintPeople())));
 
-  function jumpTo(clientId: number, st: any) {
+  function jumpTo(clientId: number, st: any, anchor?: Element | null) {
+    goTo(clientId, st);
+    showCard(clientId, st, anchor);
+  }
+  function goTo(clientId: number, st: any) {
     const caret = document.querySelector(`.caret[data-sid="${clientId}"]`);
     if (caret) {
       caret.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -628,50 +632,128 @@ async function main() {
       void (caret as HTMLElement).offsetWidth;
       caret.classList.add("ping");
     } else if (st.pointer) window.scrollTo({ top: $("editor").getBoundingClientRect().top + scrollY + st.pointer.y - innerHeight / 2, behavior: "smooth" });
-    showCard(clientId, st);
   }
 
-  // Tarjeta de la persona (clic en su avatar): quién es y qué está escribiendo.
-  function showCard(clientId: number, st: any) {
+  // Ficha de la persona (clic en su chip o avatar), como la de Hey/Basecamp: el fondo se oscurece y sale,
+  // junto al chip, su foto con su rol, nombre, si está verificado, su hora local y lo que puedes hacer con ella.
+  function hourIn(tz?: string) {
+    try {
+      return new Date().toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit", timeZone: tz });
+    } catch {
+      return "";
+    }
+  }
+  function hoursAhead(tz?: string) {
+    if (!tz) return "";
+    const off = (z?: string) => {
+      const d = new Date();
+      const t = new Date(d.toLocaleString("en-US", { timeZone: z }));
+      return Math.round((t.getTime() - new Date(d.toLocaleString("en-US")).getTime()) / 36e5);
+    };
+    let h = 0;
+    try {
+      h = off(tz) - 0;
+    } catch {
+      return "";
+    }
+    if (!h) return "Misma hora que tú";
+    const n = Math.abs(h);
+    return `${n} ${n === 1 ? "hora" : "horas"} ${h > 0 ? "adelante" : "atrás"} de ti`;
+  }
+  function showCard(clientId: number, st: any, anchor?: Element | null) {
     const u = st.user as User;
+    const self = clientId === ydoc.clientID;
+    const first = u.name.split(/\s+/)[0];
+    const a = authors.get(clientId);
+    const verified = self ? !!PERSONAL : !!a?.verified;
     const card = $("card");
-    const caret = document.querySelector(`.caret[data-sid="${clientId}"]`);
-    const where = caret?.closest("p, h1, h2, h3, li, td, th, blockquote, pre")?.textContent?.trim() || "";
+    const shade = $("cardShade");
     card.innerHTML = "";
+    card.style.setProperty("--c", u.color);
+
+    const top = document.createElement("div");
+    top.className = "card-top";
     const av = document.createElement("div");
     av.className = "card-av";
     paintAvatar(av, u);
+    const role = document.createElement("span");
+    role.className = "card-role";
+    role.textContent = self ? "Tú" : u.role === "view" ? "Sólo lectura" : u.role === "admin" ? "Dueño" : "Editor";
     const nm = document.createElement("b");
-    nm.textContent = u.name + (clientId === ydoc.clientID ? " (tú)" : "");
-    const sub = document.createElement("small");
-    sub.textContent = clientId === ydoc.clientID ? "Así te ven los demás" : where ? "Está escribiendo en:" : "Está viendo el documento";
-    card.append(av, nm, sub);
-    if (where && clientId !== ydoc.clientID) {
-      const q = document.createElement("q");
-      q.textContent = where.length > 90 ? where.slice(0, 90) + "…" : where;
-      card.append(q);
+    nm.textContent = u.name;
+    const sub = document.createElement("strong");
+    sub.textContent = verified ? "Verificado: entró con su invitación" : "Sin verificar: entró con la liga";
+    top.append(av, role, nm, sub);
+    const hr = hourIn(u.tz);
+    if (hr) {
+      const t = document.createElement("small");
+      t.textContent = `${hr}${u.tz ? " · " + u.tz.split("/").pop()!.replace(/_/g, " ") : ""}`;
+      top.append(t);
+      const ah = self ? "" : hoursAhead(u.tz);
+      if (ah) top.append(Object.assign(document.createElement("small"), { textContent: ah }));
     }
-    if (clientId === ydoc.clientID) {
-      const rn = document.createElement("button");
-      rn.className = "btn";
-      rn.textContent = "Cambiar nombre o foto";
-      rn.onclick = async () => {
-        card.hidden = true;
+    const acts = document.createElement("div");
+    acts.className = "card-acts";
+    const act = (label: string, fn: () => void) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.onclick = () => (hide(), fn());
+      acts.append(b);
+    };
+    if (self) {
+      act("Cambiar nombre o foto", async () => {
         const p = await askProfile(true);
         Object.assign(me, { name: p.name, color: colorFor(p.name), avatar: p.avatar });
         provider.awareness.setLocalStateField("user", { ...me });
         editor.commands.updateUser({ ...me });
-      };
-      card.append(rn);
+      });
+      act("Ver lo que he escrito", () => ((only = u.name), setHighlight(true)));
+    } else {
+      act(`Ir a donde está ${first}`, () => goTo(clientId, st));
+      act(`Ver lo que ha escrito ${first}`, () => ((only = u.name), setHighlight(true)));
+      act(`Ver los cambios de ${first}`, () => openHistory());
+      if (!verified && ROLE !== "view") act(`Invitar a ${first} con su correo`, () => $("share").click());
     }
+    card.append(top, acts);
+
+    // Junto al chip (como en el video); si no cabe, se acomoda dentro de la ventana.
     card.hidden = false;
-    const close = (e: MouseEvent) => {
-      if (card.contains(e.target as Node)) return;
+    shade.hidden = false;
+    const w = card.offsetWidth, h = card.offsetHeight;
+    const r = anchor?.getBoundingClientRect();
+    let x = r ? r.left + r.width / 2 - w / 2 : innerWidth / 2 - w / 2;
+    let y = r ? r.bottom + 10 : 90;
+    if (y + h > innerHeight - 12) y = r ? r.top - h - 10 : innerHeight - h - 12;
+    card.style.left = `${Math.max(12, Math.min(x, innerWidth - w - 12))}px`;
+    card.style.top = `${Math.max(12, y)}px`;
+    requestAnimationFrame(() => (card.classList.add("in"), shade.classList.add("in")));
+
+    function hide() {
+      card.classList.remove("in");
+      shade.classList.remove("in");
       card.hidden = true;
-      document.removeEventListener("mousedown", close);
-    };
-    setTimeout(() => document.addEventListener("mousedown", close));
+      shade.hidden = true;
+      removeEventListener("keydown", esc);
+    }
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && hide();
+    addEventListener("keydown", esc);
+    shade.onclick = hide;
   }
+  // El chip del caret vive dentro del editor (contenteditable): se atrapa antes de que ProseMirror mueva el cursor.
+  $("editor").addEventListener(
+    "mousedown",
+    (e) => {
+      const c = (e.target as Element).closest?.(".caret > .chip");
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const sid = Number(c.parentElement?.getAttribute("data-sid"));
+      const st = provider.awareness.getStates().get(sid);
+      if (st?.user) showCard(sid, st, c);
+    },
+    true,
+  );
 
   let lastMove = 0;
   sheet.addEventListener("mousemove", (e) => {
@@ -682,6 +764,11 @@ async function main() {
     provider.awareness.setLocalStateField("pointer", { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) });
   });
   sheet.addEventListener("mouseleave", () => provider.awareness.setLocalStateField("pointer", null));
+  // Al escribir, el chip deja el mouse y sigue al cursor de texto (como en Hey): si no, se queda flotando
+  // donde estaba el mouse y tapa lo que escribe. Vuelve al mouse en cuanto éste se mueve.
+  editor.view.dom.addEventListener("keydown", () => {
+    if (provider.awareness.getLocalState()?.pointer) provider.awareness.setLocalStateField("pointer", null);
+  });
 
   // ── Barra de formato ────────────────────────────────────────────────────
   // Íconos de línea (estilo de la barra de Basecamp), trazos de 24×24.

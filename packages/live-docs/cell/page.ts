@@ -123,12 +123,20 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .pointer > .chip { position:absolute; left:12px; top:14px; }
   .pointer .chip-name { max-width:180px; opacity:1; padding:0 10px 0 7px; }
 
-  .card { position:fixed; top:62px; right:max(20px, calc(50vw - 530px)); z-index:60; width:250px; background:var(--brand); color:#fff;
-    border-radius:14px; padding:18px; text-align:center; box-shadow:0 12px 30px rgba(76,29,149,.35); display:grid; gap:6px; justify-items:center; }
-  .card[hidden] { display:none; }
-  .card-av { width:58px; height:58px; border-radius:50%; display:grid; place-items:center; font:800 20px Inter, sans-serif; border:3px solid #fff; }
-  .card b { font-size:16px; } .card small { opacity:.85; } .card q { font-size:13px; opacity:.95; font-style:italic; }
-  .card .btn { margin-top:6px; color:var(--brand); }
+  /* Ficha de persona estilo Hey: fondo oscurecido + tarjeta morada junto al chip */
+  .card-shade { position:fixed; inset:0; z-index:59; background:rgba(20,16,30,.32); opacity:0; transition:opacity .18s; }
+  .card-shade.in { opacity:1; } .card-shade[hidden] { display:none; }
+  .card { position:fixed; z-index:60; width:300px; background:var(--brand); color:#fff; border-radius:16px; overflow:hidden; text-align:center;
+    box-shadow:0 18px 50px rgba(40,12,90,.4); opacity:0; transform:translateY(-6px) scale(.98); transition:opacity .16s, transform .16s; }
+  .card.in { opacity:1; transform:none; } .card[hidden] { display:none; }
+  .card-top { display:grid; justify-items:center; gap:2px; padding:22px 18px 16px; }
+  .card-av { width:92px; height:92px; border-radius:50%; display:grid; place-items:center; font:800 30px Inter, sans-serif; background:var(--c) center/cover; box-shadow:0 0 0 3px rgba(255,255,255,.9); }
+  .card-role { margin:-12px 0 8px; position:relative; background:#5fb3c9; color:#fff; font:600 12.5px Inter, sans-serif; padding:3px 12px; border-radius:999px; box-shadow:0 0 0 2px var(--brand); }
+  .card-top b { font-size:20px; letter-spacing:-.01em; } .card-top strong { font-size:13px; font-weight:700; margin-bottom:6px; }
+  .card-top small { font-size:13px; opacity:.88; }
+  .card-acts { display:grid; padding:8px 0 10px; background:rgba(0,0,0,.08); }
+  .card-acts button { border:0; background:none; color:#fff; font:500 14px Inter, sans-serif; padding:9px 16px; cursor:pointer; }
+  .card-acts button:hover { background:rgba(255,255,255,.12); }
 
   .icon { border:0; background:none; width:32px; height:32px; border-radius:8px; display:grid; place-items:center; cursor:pointer; color:var(--muted); }
   .icon:hover { background:#f1f3f5; color:var(--ink); }
@@ -281,7 +289,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
     <div class="grp"><button data-act="del" title="Borrar tabla"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div>
   </div>
 </div></main>
-<div class="card" id="card" hidden></div>
+<div class="card-shade" id="cardShade" hidden></div><div class="card" id="card" role="dialog" hidden></div>
 <div class="whotip" id="whotip" hidden></div>
 <aside class="history" id="history" hidden>
   <div class="history-h"><b>Historial</b><button class="icon" id="historyClose" title="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
