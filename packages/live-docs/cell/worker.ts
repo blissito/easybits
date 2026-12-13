@@ -178,10 +178,11 @@ export default {
       const doc = String((await req.formData().catch(() => null))?.get("doc") || "");
       const mine = (await (await userInstance(env, s.u).fetch(new Request("http://do/user/docs"))).json()) as { docs: { doc: string }[] };
       if (!mine.docs.some((d) => d.doc === doc)) return json({ error: "no es tuyo" }, 404);
+      // Primero las imágenes: si EasyBits no responde, no se borra nada (nunca quedan blobs huérfanos).
+      if (!(await purgeImages(env, doc))) return html(`<p style="font:16px system-ui;padding:40px">No se pudo borrar ahora. Intenta en un momento. <a href="/docs">Volver</a></p>`, 503);
       const t: Ticket = { doc, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: s.email };
       const del = await toDo(env, `/doc?id=${doc}`, t, req, { method: "DELETE" });
       if (!del.ok && del.status !== 404) return json({ error: "no se pudo borrar" }, 502);
-      if (!(await purgeImages(env, doc))) console.log(JSON.stringify({ level: "error", where: "purge", doc }));
       await userInstance(env, s.u).fetch(new Request(`http://do/user/docs?doc=${doc}`, { method: "DELETE" }));
       return Response.redirect(`${publicOrigin(url)}/docs`, 303);
     }
