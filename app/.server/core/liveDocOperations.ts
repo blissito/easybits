@@ -153,12 +153,14 @@ const inviteLog = new Map<string, number[]>();
 export async function exportFromCell(rawBody: string, signature: string | null) {
   const secret = process.env.LIVE_DOCS_SECRET || "";
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
-  const b = JSON.parse(rawBody) as { doc: string; format: string; at: number };
+  const b = JSON.parse(rawBody) as { doc: string; format: string; at: number; brand?: { text?: string; url?: string } };
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Petición vencida", 401);
   if (!isExportFormat(b.format)) throw bad("format: pdf | docx | xlsx | csv");
   const d = await cellDoc(String(b.doc));
   const snap = await liveDocsClient().get(d.cellDocId);
-  return exportLiveDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, b.format as ExportFormat);
+  // `brand`: la app pide marca de agua (p. ej. FancyFiles en su plan gratis); la decide la app, no EasyBits.
+  const brand = b.brand?.text ? { text: String(b.brand.text).slice(0, 60), url: /^https:\/\//.test(String(b.brand.url)) ? String(b.brand.url).slice(0, 120) : undefined } : undefined;
+  return exportLiveDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, b.format as ExportFormat, { brand });
 }
 
 /**

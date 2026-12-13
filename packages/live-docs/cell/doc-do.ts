@@ -753,6 +753,17 @@ export class Docs extends DurableObject<Env> {
       return json({ ok: true });
     }
     // Título y fecha sin cargar el Y.Doc: para «Mis documentos» (ruta interna: el worker sólo la pide para documentos del usuario).
+    // Dueño del documento (hash `u` de su cuenta): decide si la exportación lleva marca de agua. Ruta interna
+    // del worker, como /meta. POST sólo lo fija si no hay uno (las listas de «Mis documentos» lo rellenan).
+    if (url.pathname === "/owner") {
+      const k = `owner:${id}`;
+      if (req.method === "POST") {
+        const b = (await req.json().catch(() => ({}))) as { u?: string };
+        if (b.u && !(await this.ctx.storage.get(k))) await this.ctx.storage.put(k, String(b.u));
+        return json({ ok: true });
+      }
+      return json({ u: (await this.ctx.storage.get<string>(k)) || null });
+    }
     if (url.pathname === "/meta") {
       const h = this.head(id);
       return h ? json({ title: h.title, updatedAt: h.updatedAt }) : json({ error: "not found" }, 404);

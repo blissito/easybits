@@ -111,6 +111,7 @@ async function newDocFor(env: Env, src: Request, origin: string, s: Session) {
   const { id, r } = await createDoc(env, t, src, { title: "Sin título", access: "invited" });
   if (!r.ok) throw new Error(`no se pudo crear el documento (${r.status})`);
   await userInstance(env, s.u).fetch(new Request("http://do/user/docs", { method: "POST", body: JSON.stringify({ doc: id, title: "Sin título" }) }));
+  await claimOwner(env, id, s.u);
   return ownerLink(env, origin, s, id);
 }
 
@@ -125,6 +126,10 @@ async function purgeImages(env: Env, doc: string): Promise<boolean> {
   }
   return false;
 }
+
+/** Anota al dueño en el documento (sólo si no tiene): de su plan depende la marca de agua al exportar. */
+const claimOwner = (env: Env, doc: string, u: string) =>
+  docInstance(env, doc).fetch(new Request(`${DO_ORIGIN}/owner?id=${doc}`, { method: "POST", body: JSON.stringify({ u }) })).catch(() => null);
 
 /** Plan de cobro del usuario (en su instancia `user:<u>`) y cuántos documentos tiene. */
 const planOf = async (env: Env, u: string) => (await (await userInstance(env, u).fetch(new Request("http://do/user/plan"))).json()) as Plan;
@@ -245,6 +250,7 @@ const app = {
       const items = await Promise.all(
         docs.map(async (d) => {
           const m = (await docInstance(env, d.doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${d.doc}`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { title: string; updatedAt: number } | null;
+          await claimOwner(env, d.doc, s.u); // documentos de antes de guardar el dueño
           return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: await ownerLink(env, publicOrigin(url), s, d.doc) };
         }),
       );
@@ -380,7 +386,11 @@ const app = {
       if (!["pdf", "docx", "xlsx", "csv"].includes(format)) return json({ error: "format: pdf | docx | xlsx | csv" }, 400);
       const target = env.EXPORT_URL || (env.CALLBACK_URL ? new URL("/api/v2/live-docs/export", env.CALLBACK_URL).href : "");
       if (!target) return json({ error: "Exportar no está configurado" }, 503);
-      const payload = JSON.stringify({ doc: id, format, at: Date.now() });
+      // Como Veed: el plan gratis exporta con marca «Hecho con FancyFiles» y Pro exporta limpio. Cuenta el
+      // plan del DUEÑO, así sus clientes también descargan limpio.
+      const owner = (await docInstance(env, id).fetch(new Request(`${DO_ORIGIN}/owner?id=${id}`)).then((r) => r.json()).catch(() => ({}))) as { u?: string | null };
+      const clean = owner.u ? isPro(await planOf(env, owner.u)) : false;
+      const payload = JSON.stringify({ doc: id, format, at: Date.now(), ...(clean ? {} : { brand: { text: "Hecho con FancyFiles", url: publicOrigin(url) } }) });
       const r = await fetch(target, {
         method: "POST",
         headers: { "content-type": "application/json", "x-eb-signature": await signBody(env.SECRET, payload) },

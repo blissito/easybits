@@ -134,14 +134,22 @@ export function docHtml(title: string, markdown: string) {
 </style></head><body>${head}${body}</body></html>`;
 }
 
-export async function exportLiveDoc(doc: { title: string; markdown: string }, format: ExportFormat): Promise<ExportedFile> {
+export interface ExportBrand { text: string; url?: string }
+
+export async function exportLiveDoc(
+  doc: { title: string; markdown: string },
+  format: ExportFormat,
+  opts: { brand?: ExportBrand } = {},
+): Promise<ExportedFile> {
+  const brand = opts.brand;
+  const brandLabel = brand ? `${brand.text}${brand.url ? ` · ${brand.url.replace(/^https:\/\//, "")}` : ""}` : "";
   const { title, markdown } = doc;
   const done = (bytes: Buffer): ExportedFile => ({ bytes, contentType: TYPES[format], ext: format, filename: fileName(title, format) });
 
   if (format === "csv") {
     const tables = docTables(markdown);
     const text = tables.length ? tables.map((t) => toCsv(t.rows)).join("\r\n\r\n") : toCsv(docLines(markdown));
-    return done(Buffer.from("﻿" + text, "utf8")); // BOM: Excel abre bien los acentos
+    return done(Buffer.from("﻿" + text + (brand ? `\r\n\r\n${csvCell(brandLabel)}` : ""), "utf8")); // BOM: Excel abre bien los acentos
   }
   if (format === "xlsx") {
     const wb = XLSX.utils.book_new();
@@ -152,20 +160,34 @@ export async function exportLiveDoc(doc: { title: string; markdown: string }, fo
       let name = t.name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31).trim() || "Hoja";
       for (let i = 2; used.has(name); i++) name = `${name.slice(0, 27)} (${i})`;
       used.add(name);
-      const ws = XLSX.utils.aoa_to_sheet(t.rows);
+      const ws = XLSX.utils.aoa_to_sheet(brand ? [...t.rows, [], [brandLabel]] : t.rows);
       ws["!cols"] = (t.rows[0] ?? []).map((_, c) => ({ wch: Math.min(60, Math.max(10, ...t.rows.map((r) => (r[c] ?? "").length + 2))) }));
       XLSX.utils.book_append_sheet(wb, ws, name);
     }
     return done(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
   }
-  const html = await inlineImages(docHtml(title, markdown));
+  let html = await inlineImages(docHtml(title, markdown));
+  // Marca de agua (plan gratis de la app que exporta): en Word, un renglón final; en PDF, el pie de cada página.
+  if (brand && format === "docx")
+    html = html.replace("</body>", `<p style="color:#9ca3af;font-size:9pt">${esc(brand.text)}${brand.url ? ` · <a href="${esc(brand.url)}">${esc(brand.url.replace(/^https:\/\//, ""))}</a>` : ""}</p></body>`);
   if (format === "docx") {
     const out = await HTMLtoDOCX(html, null, { title, font: "Arial", fontSize: 23, table: { row: { cantSplit: true } } });
     return done(Buffer.isBuffer(out) ? out : Buffer.from(await (out as Blob).arrayBuffer()));
   }
   const pdf = await withPage(async (page) => {
     await page.setContent(html, { waitUntil: "load" });
-    return page.pdf({ format: "Letter", printBackground: true, margin: { top: "0.8in", bottom: "0.8in", left: "0.9in", right: "0.9in" } });
+    return page.pdf({
+      format: "Letter",
+      printBackground: true,
+      margin: { top: "0.8in", bottom: "0.8in", left: "0.9in", right: "0.9in" },
+      ...(brand
+        ? {
+            displayHeaderFooter: true,
+            headerTemplate: "<span></span>",
+            footerTemplate: `<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#9ca3af;text-align:center;">${esc(brandLabel)}</div>`,
+          }
+        : {}),
+    });
   });
   return done(Buffer.from(pdf));
 }
