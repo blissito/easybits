@@ -1,28 +1,6 @@
-import { fetchInternalOllama } from "~/.server/llms/devstral";
+// Retirado el 14-dic-2026: era un pase sin auth a un Ollama interno. Ver app/.server/llmRetired.ts.
 import type { Route } from "./+types/devstral";
+import { llmRetiredResponse } from "~/.server/llmRetired";
 
-export const action = async ({ request }: Route.ActionArgs) => {
-  const formData = await request.formData();
-  const intent = formData.get("intent");
-  if (intent === "call_ollama") {
-    const prompt = formData.get("prompt") as string;
-    console.info("::EL_PROMPT::", prompt);
-    const ollamaResponse = await fetchInternalOllama(prompt);
-    console.info("THE_GREAT_OLLAMA_RESPONSE", ollamaResponse.status);
-    if (ollamaResponse.ok) {
-      return new Response(ollamaResponse.body, {
-        headers: {
-          "Content-Type": "text/plain",
-          "Cache-Control": "no-cache",
-          Connection: "keep-alive",
-        },
-      });
-    }
-  }
-  return null;
-};
-
-export const loader = () =>
-  new Response(
-    JSON.stringify({ message: "made whith curiosity::by::Blissmo t(*_*t)" })
-  );
+export const loader = ({ request }: Route.LoaderArgs) => llmRetiredResponse(request);
+export const action = ({ request }: Route.ActionArgs) => llmRetiredResponse(request);

@@ -24,6 +24,8 @@ export async function maybeAutoTopup(
   userId: string,
   triggeredBucket: "credits" | "tokens",
 ): Promise<void> {
+  // Tokens de IA retirados el 14-dic-2026: nunca más se cobra una recarga de tokens.
+  if (triggeredBucket === "tokens") return;
   // 1. Lock atómico: solo gana quien encuentra enabled=true && charging=false.
   const lock = await db.user.updateMany({
     where: { id: userId, autoTopup: { is: { enabled: true, charging: false } } },
@@ -44,7 +46,7 @@ export async function maybeAutoTopup(
   const pack = findPackById(cfg.packId);
 
   // La config protege el otro bucket — no es nuestro disparo.
-  if (!pack || pack.bucket !== triggeredBucket) {
+  if (!pack || pack.bucket !== triggeredBucket || pack.type === "llm_token_pack") {
     await releaseLock(userId);
     return;
   }

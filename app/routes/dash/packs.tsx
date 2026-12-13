@@ -88,7 +88,7 @@ export default function PacksPage({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const tabParam = searchParams.get("tab");
   const [tab, setTab] = useState<Tab>(
-    tabParam === "tokens" ? "tokens" : tabParam === "credits" ? "credits" : tabParam === "web" ? "web" : "sandboxes",
+    tabParam === "credits" ? "credits" : tabParam === "web" ? "web" : "sandboxes",
   );
 
   const switchTab = (t: Tab) => {
@@ -127,20 +127,13 @@ export default function PacksPage({ loaderData }: Route.ComponentProps) {
       <AutoTopupStatus autoTopup={autoTopup} />
 
       {/* Usage bars: side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
         <CreditUsageBar
           plan={plan}
           used={genLimit.used}
           limit={genLimit.limit}
           bonus={genLimit.bonus}
           resetAt={genLimit.resetAt ?? null}
-        />
-        <LlmUsageBar
-          plan={plan}
-          used={llmLimit.used}
-          planLimit={llmLimit.planLimit}
-          bonus={llmLimit.bonus}
-          resetAt={llmLimit.resetAt}
         />
         <SandboxReservedCard
           sandboxes={sandboxes}
@@ -180,16 +173,6 @@ export default function PacksPage({ loaderData }: Route.ComponentProps) {
           }`}
         >
           🪄 Créditos AI
-        </button>
-        <button
-          onClick={() => switchTab("tokens")}
-          className={`px-6 py-3 text-sm font-bold uppercase tracking-tight border-2 border-b-0 rounded-t-xl transition-colors ${
-            tab === "tokens"
-              ? "bg-black text-white border-black"
-              : "bg-gray-100 text-iron border-gray-300 hover:bg-gray-200"
-          }`}
-        >
-          🧠 Tokens LLM
         </button>
         <button
           onClick={() => switchTab("web")}

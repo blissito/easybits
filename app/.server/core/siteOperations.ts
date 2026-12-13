@@ -366,7 +366,7 @@ export async function createSite(
   await ensureEngineSecret(ctx, engine, opts.secretValue);
   await ensureBuilderAgent(ctx, engine.id, opts.model);
   // El regalo solo tiene sentido en el motor medido: BYOK no gasta tokens de la cuenta.
-  if (engineIsMetered(engine)) await grantStarterTokensIfNeeded(ctx.user.id).catch(() => {});
+  // Regalo de tokens de arranque retirado el 14-dic-2026 (ya no hay tokens que regalar).
   if (opts.kind === "static") {
     const website = await createWebsite(ctx, { name });
     const site = await db.site.create({

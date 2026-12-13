@@ -1,24 +1,6 @@
+// Retirado el 14-dic-2026 (fin de la reventa de tokens). Ver app/.server/llmRetired.ts.
 import type { Route } from "./+types/llm-recharge";
-import { authenticateRequest, requireAuth } from "~/.server/apiAuth";
+import { llmRetiredResponse } from "~/.server/llmRetired";
 
-/**
- * POST /api/v2/llm/recharge
- *
- * DEPRECATED. Las recargas de tokens LLM ahora se hacen vía packs
- * en /dash/packs con pago Stripe. Este endpoint se mantiene solo
- * para compatibilidad — devuelve un mensaje informativo.
- */
-export async function action({ request }: Route.ActionArgs) {
-  const ctx = requireAuth(await authenticateRequest(request));
-
-  return Response.json(
-    {
-      ok: false,
-      error: "deprecated",
-      message:
-        "Las recargas de tokens LLM ahora se compran en /dash/packs. " +
-        "Ya no se pueden recargar tokens gratis desde este endpoint.",
-    },
-    { status: 410 },
-  );
-}
+export const loader = ({ request }: Route.LoaderArgs) => llmRetiredResponse(request);
+export const action = ({ request }: Route.ActionArgs) => llmRetiredResponse(request);

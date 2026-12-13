@@ -87,7 +87,11 @@ export const createPackCheckout = async ({
   /** Si true: guarda la tarjeta off-session y activa auto-topup tras la compra. */
   autoTopup?: boolean;
 }) => {
-  const isLlm = type === "llm_token_pack";
+  if (type === "llm_token_pack") {
+    // Retirado el 14-dic-2026: ninguna superficie debe poder cobrar tokens.
+    throw new Error("Los paquetes de tokens de IA ya no están a la venta.");
+  }
+  const isLlm = (type as string) === "llm_token_pack";
   const isWeb = type === "web_pack";
   const tokenCount = tokens ?? 0;
   const creditCount = generations ?? 0;

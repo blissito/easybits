@@ -97,8 +97,8 @@ describe("maybeAutoTopup", () => {
 
   it("bucket equivocado → libera lock, no cobra", async () => {
     lockWon();
-    userWith({ packId: "pack_10" }); // pack de créditos
-    await maybeAutoTopup("u1", "tokens"); // pero se agotaron tokens
+    userWith({ packId: "llm_5m" }); // pack de tokens (retirado)
+    await maybeAutoTopup("u1", "credits"); // pero se agotaron créditos
     expect(mockPiCreate).not.toHaveBeenCalled();
     expect(mockCreditPack).not.toHaveBeenCalled();
     // liberó el lock

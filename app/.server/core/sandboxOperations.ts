@@ -9,7 +9,8 @@ import { encryptSecret, decryptSecret } from "../crypto";
 import { createApiKey } from "../iam";
 import { can, delegatedAccountIds, SCOPES } from "../delegation";
 import { isAdminUser } from "../getters";
-import { mintComputeKey, revokeSandboxKeys, COMPUTE_BASE_URL } from "../compute/gateway";
+import { revokeSandboxKeys } from "../compute/gateway";
+import { LLM_RETIRED_MESSAGE } from "../llmRetired";
 import type { SandboxTemplate } from "../sandbox/schemas";
 import { PLANS, getUserPlan } from "../../lib/plans";
 import type { SandboxSessionKind } from "./sandboxSessions";
@@ -37,10 +38,8 @@ const DEFAULT_TIMEOUT_S = 1800;
 // sin su propia key. Excluye chat runtimes (chat-openai/ghostyclaw/openclaw)
 // que tienen su propia auth de provider. Las cajas base (python/ubuntu/etc)
 // van por createSandbox (raw) — wiring pendiente, ver memoria.
-const COMPUTE_AUTOINJECT_TEMPLATES = new Set<SandboxTemplate>([
-  "node-agent",
-  "claude-code",
-]);
+// Retirado el 14-dic-2026 (fin de la inferencia de EasyBits): ya no se inyecta nada.
+const COMPUTE_AUTOINJECT_TEMPLATES = new Set<SandboxTemplate>([]);
 
 // Templates que sirven un escritorio noVNC en :6080. createAgent auto-expone ese
 // puerto al terminar el bring-up y guarda la URL pública en Agent.desktopUrl, así
@@ -3644,14 +3643,7 @@ async function bringUpAgentRuntime(
   // Acotado a harnesses de EJECUCIÓN DE CÓDIGO — los chat runtimes
   // (chat-openai/ghostyclaw/openclaw) tienen su propia auth de LLM y no
   // deben ser redirigidos al gateway. BYOK gana (skip si ya hay key).
-  if (COMPUTE_AUTOINJECT_TEMPLATES.has(template) && !env.OPENAI_API_KEY) {
-    try {
-      env.OPENAI_API_KEY = await mintComputeKey(ctx.user.id, sandboxId);
-      if (!env.OPENAI_BASE_URL) env.OPENAI_BASE_URL = COMPUTE_BASE_URL;
-    } catch (e) {
-      console.error(`eb.compute key mint failed for ${sandboxId}:`, e);
-    }
-  }
+  void COMPUTE_AUTOINJECT_TEMPLATES; // eb.compute retirado (14-dic-2026): sin ComputeKey.
   const ep = await startAgent(ctx, sandboxId, {
     env,
     port: tpl.agent?.port,
@@ -3867,26 +3859,23 @@ export async function prepareAgentEnv(
       if (dsBase) env.DEEPSEEK_API_BASE = dsBase;
     }
   }
-  // ghosty-gc (cerebro ghostycode) reemplaza a rust-ghosty: el LLM va por el PROXY MEDIDO
-  // de EasyBits (provider "easybits" en ~/.ghosty/config.toml), así el gasto cae en el plan
-  // del dueño (llmTokensUsed) y el agente entra al embudo. Por eso EASYBITS_API_KEY es
-  // OBLIGATORIA y es a la vez la llave del LLM y del MCP. Si el dueño no tiene una en el
-  // vault, minteamos una PERSISTENTE (el agente es always-on) con sus scopes → cobra a su plan.
+  // ghosty-gc (cerebro ghostycode). Hasta el 14-dic-2026 su default era el PROXY MEDIDO de
+  // EasyBits (provider "easybits"); ese proxy se retiró. Sólo queda BYOK: la DEEPSEEK_API_KEY
+  // del dueño (env o vault). Sin ella no hay cerebro → error claro en vez de un agente mudo.
   //   - DEEPSEEK_RUNTIME_TOKEN: auth interna Node(server.js)↔Rust(ghosty serve --http). Box-only.
-  //   - DEEPSEEK_API_KEY (opcional, BYOK): si el dueño la tiene, puede cambiar a provider
-  //     deepseek (off-meter, su cuenta); el default sigue siendo easybits (medido).
   if (params.template === "ghosty-gc") {
     if (!env.DEEPSEEK_RUNTIME_TOKEN) {
       env.DEEPSEEK_RUNTIME_TOKEN = "dsr_" + randomBytes(32).toString("hex");
     }
-    // EASYBITS_API_KEY (obligatoria acá: es a la vez la llave del LLM medido y la del
-    // MCP) la resuelve/mintea injectEasybitsAccess más abajo.
-    // Motor LLM (form): "easybits" (medido) NO inyecta la DeepSeek key → ghosty-gc-start
-    // cae al proxy medido. Default / "deepseek" → inyecta la key del vault (off-meter,
-    // gana en ghosty-gc-start por la precedencia BYOK) si el dueño la tiene.
-    if (env.GHOSTY_LLM !== "easybits" && !env.DEEPSEEK_API_KEY) {
+    if (!env.DEEPSEEK_API_KEY) {
       const dsKey = await getSecretValue(ctx.user.id, "DEEPSEEK_API_KEY").catch(() => null);
       if (dsKey) env.DEEPSEEK_API_KEY = dsKey;
+    }
+    if (env.GHOSTY_LLM === "easybits" || !env.DEEPSEEK_API_KEY) {
+      throw new Response(
+        JSON.stringify({ error: `ghosty-gc necesita tu DEEPSEEK_API_KEY (guárdala como secreto). ${LLM_RETIRED_MESSAGE}` }),
+        { status: 400, headers: { "content-type": "application/json" } }
+      );
     }
   }
   // codex-worker (motor Codex / OpenAI): el CLI headless usa OPENAI_API_KEY (doc
@@ -3920,10 +3909,20 @@ export async function prepareAgentEnv(
     !env.GOOSE_PROVIDER &&
     !env.DEEPSEEK_API_KEY &&
     !env.ANTHROPIC_API_KEY &&
-    !env.OPENAI_API_KEY
+    !env.OPENAI_API_KEY &&
+    !env.CLAUDE_CODE_OAUTH_TOKEN
   ) {
-    env.GHOSTY_PROVIDER = "easybits";
-    if (!env.GHOSTY_MODEL) env.GHOSTY_MODEL = "deepseek-v4-pro";
+    // Antes caía al proxy medido de EasyBits (retirado el 14-dic-2026).
+    throw new Response(
+      JSON.stringify({ error: `ghosty-lite necesita la llave de tu proveedor (GHOSTY_PROVIDER + su API key). ${LLM_RETIRED_MESSAGE}` }),
+      { status: 400, headers: { "content-type": "application/json" } }
+    );
+  }
+  if (env.GHOSTY_PROVIDER === "easybits") {
+    throw new Response(
+      JSON.stringify({ error: `GHOSTY_PROVIDER=easybits retirado. ${LLM_RETIRED_MESSAGE}` }),
+      { status: 410, headers: { "content-type": "application/json" } }
+    );
   }
   // `claude-acp` anuncia `mcpCapabilities: {http:true, sse:false}` y NO stdio: un
   // `mcpServers[]` stdio pasaba la validación, viajaba en `session/new` y desaparecía sin
@@ -4229,9 +4228,11 @@ const BRAND_DEFAULTS: Record<string, BrandConfig> = {
     template: "ghosty-lite",
     name: "Ghosty Lite",
     prompt: "",
-    defaultModel: "easybits/deepseek-v4-pro",
+    // Desde el 14-dic-2026 (proxy medido retirado) el default es DeepSeek con la llave del
+    // dueño: sin providerKey se lanza el error de "guarda tu API key".
+    defaultModel: "deepseek/deepseek-v4-pro",
     envBuilder: () => ({
-      GHOSTY_PROVIDER: "easybits",
+      GHOSTY_PROVIDER: "custom_deepseek",
       GHOSTY_MODEL: "deepseek-v4-pro",
     }),
   },
@@ -4314,8 +4315,11 @@ export async function spawnAutonomous(
   // `easybits` no es un proveedor con llave propia: el cerebro pega al proxy medido con
   // la EASYBITS_API_KEY del dueño, que resuelve/mintea injectEasybitsAccess más abajo.
   // Sin este corto-circuito caería en el throw de "requires the user to save their API key".
-  const providerIsEasybits = provider === "easybits";
-  if (!providerKey && !providerIsEasybits) {
+  if (provider === "easybits") {
+    // El cerebro `easybits` era el proxy medido, retirado el 14-dic-2026.
+    throw new Error(`Provider "easybits" retirado. ${LLM_RETIRED_MESSAGE}`);
+  }
+  if (!providerKey) {
     if (provider !== "anthropic") {
       throw new Error(
         `Provider "${provider}" requires the user to save their API key in /app/settings/credentials. Only anthropic has a host-managed fallback.`
