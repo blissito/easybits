@@ -23,7 +23,7 @@ import { Docs } from "./doc-do";
 import { docInstance, userInstance, type Namespace } from "./instances";
 import { pageHtml } from "./page";
 import { docsHtml, landingHtml } from "./landing";
-import { cookie, finishGoogle, SESSION_COOKIE, startGoogle, type GoogleEnv } from "./google";
+import { cookie, finishGoogle, publicOrigin, SESSION_COOKIE, startGoogle, type GoogleEnv } from "./google";
 
 import { signBody, signTicket, verifySession, verifyTicket, type Session, type Ticket } from "../src/ticket";
 import { accessFor, isAccess, type Access } from "../src/access";
@@ -145,24 +145,24 @@ export default {
       return Response.redirect(url.toString(), 302);
     }
     if (p === "/auth/google") return startGoogle(req, env);
-    if (p === "/auth/google/callback") return finishGoogle(req, env, (s) => newDocFor(env, req, url.origin, s));
+    if (p === "/auth/google/callback") return finishGoogle(req, env, (s) => newDocFor(env, req, publicOrigin(url), s));
     if (p === "/logout") {
       return new Response(null, { status: 302, headers: { location: "/", "set-cookie": `${SESSION_COOKIE}=; Path=/; Max-Age=0` } });
     }
     if (p === "/new" && req.method === "POST") {
       const s = await session(env, req);
-      if (!s) return Response.redirect(`${url.origin}/auth/google`, 302);
+      if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
       // Sólo desde nuestras páginas (la cookie es SameSite=Lax, y esto cierra el resto).
       const origin = req.headers.get("origin");
-      if (origin && origin !== url.origin) return json({ error: "origen no permitido" }, 403);
-      return Response.redirect(await newDocFor(env, req, url.origin, s), 303);
+      if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
+      return Response.redirect(await newDocFor(env, req, publicOrigin(url), s), 303);
     }
     if (p === "/docs") {
       const s = await session(env, req);
-      if (!s) return Response.redirect(`${url.origin}/auth/google`, 302);
+      if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
       const r = await userInstance(env, s.u).fetch(new Request("http://do/user/docs"));
       const { docs } = (await r.json()) as { docs: { doc: string; title: string; createdAt: number }[] };
-      const items = await Promise.all(docs.map(async (d) => ({ ...d, url: await ownerLink(env, url.origin, s, d.doc) })));
+      const items = await Promise.all(docs.map(async (d) => ({ ...d, url: await ownerLink(env, publicOrigin(url), s, d.doc) })));
       return html(docsHtml(s, items));
     }
     if (p === "/health") return new Response("ok\n", { headers: { "content-type": "text/plain; charset=utf-8" } });

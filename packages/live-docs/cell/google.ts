@@ -21,7 +21,10 @@ const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
 
-const redirectUri = (url: URL) => `${url.origin}/auth/google/callback`;
+/** Origen público: detrás del proxy de la célula la petición llega como http; fuera de localhost siempre es https. */
+export const publicOrigin = (url: URL) =>
+  /^(localhost|127\.0\.0\.1)$/.test(url.hostname) ? url.origin : `https://${url.host}`;
+const redirectUri = (url: URL) => `${publicOrigin(url)}/auth/google/callback`;
 export const cookie = (req: Request, name: string) =>
   (req.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
 const page = (msg: string, status = 400) =>
@@ -44,7 +47,7 @@ export function startGoogle(req: Request, env: GoogleEnv): Response {
     state,
     prompt: "select_account",
   }).toString();
-  const secure = url.protocol === "https:" ? "; Secure" : "";
+  const secure = publicOrigin(url).startsWith("https:") ? "; Secure" : "";
   return new Response(null, {
     status: 302,
     headers: { location: to.toString(), "set-cookie": `${STATE_COOKIE}=${state}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${secure}` },
@@ -54,7 +57,7 @@ export function startGoogle(req: Request, env: GoogleEnv): Response {
 /** GET /auth/google/callback → cambia el código, pide la cuenta a EasyBits y abre el documento nuevo. */
 export async function finishGoogle(req: Request, env: GoogleEnv, after: AfterLogin): Promise<Response> {
   const url = new URL(req.url);
-  if (url.searchParams.get("error")) return Response.redirect(`${url.origin}/`, 302);
+  if (url.searchParams.get("error")) return Response.redirect(`${publicOrigin(url)}/`, 302);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!code || !state || state !== cookie(req, STATE_COOKIE)) return page("El inicio de sesión venció. Inténtalo de nuevo.");
@@ -80,7 +83,7 @@ export async function finishGoogle(req: Request, env: GoogleEnv, after: AfterLog
   if (!up.ok) return page("No pudimos guardar tu cuenta. Inténtalo de nuevo.", 502);
   const session: Session = { u, email, name, exp: Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400 };
   const to = await after(session);
-  const secure = url.protocol === "https:" ? "; Secure" : "";
+  const secure = publicOrigin(url).startsWith("https:") ? "; Secure" : "";
   const headers = new Headers({ location: to });
   headers.append("set-cookie", `${SESSION_COOKIE}=${await signSession(env.SECRET, session)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`);
   headers.append("set-cookie", `${STATE_COOKIE}=; Path=/auth; Max-Age=0`);
