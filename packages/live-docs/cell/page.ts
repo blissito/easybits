@@ -111,9 +111,18 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .chip-name { max-width:0; overflow:hidden; opacity:0; transition:max-width .22s ease, opacity .18s, padding .22s; }
   .chip:hover .chip-name, .pointer.open .chip-name, .caret.ping .chip-name { max-width:180px; opacity:1; padding:0 10px 0 7px; }
   .caret { position:relative; margin:0 -1px; border-left:2px solid var(--c); word-break:normal; }
-  .caret > .chip { position:absolute; left:-15px; top:-1.15em; transform:scale(.8); transform-origin:15px 50%; z-index:6; }
+  /* Caret ajeno, patrón de Google Docs/Figma: la etiqueta con nombre sale ARRIBA de la línea mientras la persona
+     escribe o se mueve (cada cambio vuelve a pintar el caret) y a los 3 s se recoge en un puntito de su color, para
+     no tapar el texto. Pasar el mouse por el puntito la vuelve a mostrar. */
+  .caret::before { content:""; position:absolute; left:-4px; top:-5px; width:8px; height:8px; border-radius:50%; background:var(--c); pointer-events:auto; cursor:pointer; }
+  .caret > .chip { position:absolute; left:-2px; bottom:100%; margin-bottom:3px; height:26px; border-radius:13px 13px 13px 3px; z-index:6;
+    background:var(--c); box-shadow:0 2px 6px rgba(0,0,0,.18); color:#fff; font:600 13.5px/1 Inter, sans-serif;
+    transform-origin:0 100%; animation:flagout .25s ease-in 3s forwards; }
+  .caret > .chip .chip-av { width:22px; height:22px; box-shadow:0 0 0 1.5px rgba(255,255,255,.9); }
+  .caret > .chip .chip-name { max-width:200px; opacity:1; padding:0 10px 0 6px; }
+  .caret:hover > .chip, .caret.ping > .chip { animation:none; opacity:1; transform:none; visibility:visible; }
+  @keyframes flagout { to { opacity:0; transform:scale(.3); visibility:hidden; } }
   .caret.bare > .chip { display:none; }
-  .caret.ping > .chip { animation:ping .6s 2; }
   @keyframes ping { 50% { transform:scale(1.05); } }
   .remote-sel { border-radius:2px; }
   /* Puntero de otra persona: flecha de su color y, pegada a la punta, su chip con el nombre siempre visible. */

@@ -251,6 +251,25 @@ async function main() {
     ],
   });
 
+  // La etiqueta del caret ajeno se recoge sola a los 3 s (CSS); cuando esa persona escribe o se mueve, se vuelve a
+  // mostrar reiniciando la animación (ProseMirror reutiliza el mismo nodo del caret entre cambios).
+  const lastCursor = new Map<number, string>();
+  provider.awareness.on("change", () => {
+    requestAnimationFrame(() => {
+      for (const [cid, st] of provider.awareness.getStates()) {
+        if (cid === ydoc.clientID) continue;
+        const key = JSON.stringify((st as any).cursor ?? null);
+        if (lastCursor.get(cid) === key) continue;
+        lastCursor.set(cid, key);
+        const chipEl = document.querySelector<HTMLElement>(`.caret[data-sid="${cid}"] > .chip`);
+        if (!chipEl) continue;
+        chipEl.style.animation = "none";
+        void chipEl.offsetWidth;
+        chipEl.style.animation = "";
+      }
+    });
+  });
+
   // Para extensiones (Ghosty Studio, partners) y pruebas: el editor, el Y.Doc y la conexión.
   (window as any).liveDoc = { editor, ydoc, provider, authors };
 

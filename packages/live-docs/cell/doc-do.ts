@@ -273,6 +273,58 @@ export class Docs extends DurableObject<Env> {
    * Un cambio del servidor con clientID propio (para que sus letras queden a nombre de quien las pidió):
    * se hace en una copia y se aplica a la sala como un update más.
    */
+  /** clientID del último cambio hecho por el servidor (para pintar al agente donde escribió). */
+  private lastEditClient = 0;
+  /** Agente que está en la sala → su clientID de presencia (uno por nombre, se reemplaza en cada cambio). */
+  private agentPresence = new Map<string, number>();
+
+  /**
+   * Un agente no abre WebSocket: para que se vea como una persona más, el servidor publica su presencia
+   * (awareness) con su nombre y su caret al final del último bloque que tocó. Se quita sola a los 8 s; si el DO
+   * hiberna antes, el navegador la descarta por vieja (30 s, y-protocols).
+   */
+  private showAgent(id: string, name: string, block: string | undefined) {
+    const room = this.rooms.get(id);
+    const cid = this.lastEditClient;
+    if (!room || !room.conns.size || !cid) return;
+    const aw = room.awareness;
+    const key = `${id}:${name}`;
+    const prevCid = this.agentPresence.get(key);
+    if (prevCid && prevCid !== cid) awarenessProtocol.removeAwarenessStates(aw, [prevCid], "agent");
+    let cursor: { anchor: unknown; head: unknown } | null = null;
+    const frag = room.doc.getXmlFragment(FIELD);
+    const el = block ? frag.toArray().find((n) => n instanceof Y.XmlElement && n.getAttribute("id") === block) : undefined;
+    if (el instanceof Y.XmlElement) {
+      // El último texto del bloque (o el bloque mismo si está vacío): ahí queda su caret.
+      let target: Y.XmlElement | Y.XmlText = el;
+      const walk = (n: Y.XmlElement) => {
+        for (const c of n.toArray()) {
+          if (c instanceof Y.XmlText) target = c;
+          else if (c instanceof Y.XmlElement) walk(c);
+        }
+      };
+      walk(el);
+      const pos = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(target, target.length));
+      cursor = { anchor: pos, head: pos };
+    }
+    const COLORS = ["#e11d48", "#7c3aed", "#0891b2", "#16a34a", "#ea580c", "#db2777", "#2563eb", "#ca8a04"];
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    const state = { user: { name, color: COLORS[h % COLORS.length], sid: cid, role: "agent" }, cursor };
+    const prev = aw.meta.get(cid);
+    aw.states.set(cid, state);
+    aw.meta.set(cid, { clock: (prev?.clock ?? 0) + 1, lastUpdated: Date.now() });
+    const ch = { added: prev ? [] : [cid], updated: prev ? [cid] : [], removed: [] };
+    aw.emit("change", [ch, "agent"]);
+    aw.emit("update", [ch, "agent"]);
+    this.agentPresence.set(key, cid);
+    setTimeout(() => {
+      if (this.agentPresence.get(key) !== cid) return;
+      this.agentPresence.delete(key);
+      if (aw.states.has(cid)) awarenessProtocol.removeAwarenessStates(aw, [cid], "agent");
+    }, 8000);
+  }
+
   private serverEdit<T>(id: string, who: Who, fn: (doc: Y.Doc) => T): T {
     const room = this.room(id);
     const tmp = new Y.Doc({ gc: false });
@@ -282,6 +334,7 @@ export class Docs extends DurableObject<Env> {
     tmp.on("update", (u: Uint8Array) => out.push(u));
     const result = fn(tmp);
     if (out.length) {
+      this.lastEditClient = tmp.clientID;
       this.bind(id, room, tmp.clientID, who);
       Y.applyUpdate(room.doc, out.length === 1 ? out[0] : Y.mergeUpdates(out), { server: who } satisfies ServerOrigin);
     }
@@ -713,6 +766,7 @@ export class Docs extends DurableObject<Env> {
         if (typeof body.title === "string" && body.title.trim()) d.getMap("meta").set("title", body.title.trim().slice(0, 200));
         return ops.length ? applyOpsY(d, ops, "agent") : { applied: 0, failed: [], changed: [] };
       });
+      if (who.via === "agent" && r.changed.length) this.showAgent(id, who.name, r.changed[r.changed.length - 1]);
       this.maybeUnload(id);
       return json({ rev: this.head(id)!.rev, ...r }, r.applied || !ops.length ? 200 : 422);
     }
