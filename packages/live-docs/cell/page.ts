@@ -159,7 +159,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .access-row { display:flex; align-items:center; gap:12px; min-width:0; }
   .access-b { flex:1; min-width:0; display:grid; gap:1px; }
   .access-b { position:relative; }
-  .acc-btn { display:inline-flex; align-items:center; gap:4px; font:600 14px Inter, sans-serif; color:var(--ink); border:0; background:transparent; padding:3px 6px; margin-left:-6px; border-radius:7px; cursor:pointer; justify-self:start; }
+  .acc-btn { display:inline-flex; align-items:center; gap:4px; font:600 14px Inter, sans-serif; color:var(--ink); border:0; background:transparent; padding:3px 6px; margin-left:-6px; border-radius:7px; cursor:pointer; justify-self:start; text-align:left; line-height:1.3; max-width:100%; } .acc-btn svg { flex:none; align-self:flex-start; margin-top:1px; }
   .acc-btn:hover:not(:disabled) { background:#f1f3f6; } .acc-btn:disabled { cursor:default; } .acc-btn:disabled svg { display:none; }
   .acc-btn svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; color:var(--muted); }
   .acc-menu { position:absolute; left:-6px; top:calc(100% + 4px); z-index:5; width:min(330px, 76vw); background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 34px rgba(15,23,42,.16); padding:6px; display:grid; gap:2px; }
