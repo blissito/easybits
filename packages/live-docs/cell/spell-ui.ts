@@ -110,6 +110,9 @@ export function setupSpelling(
         await repaint();
         if (ok.includes(false)) break; // el servicio no responde: ya se reintentará con la siguiente edición
       }
+      // Siempre se vuelve a pintar: un cambio de otra persona llega por Yjs reemplazando el documento entero,
+      // y eso borra los subrayados aunque no haya nada nuevo que revisar.
+      await repaint();
     } finally {
       running = false;
     }
