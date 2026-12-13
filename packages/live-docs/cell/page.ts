@@ -176,6 +176,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   .agent .cp { flex:none; width:36px; height:36px; border:1px solid #ddd6fe; background:#fff; color:#6d28d9; border-radius:8px; display:grid; place-items:center; cursor:pointer; transition:background .15s, color .15s; }
   .agent .cp:hover { background:#ede9fe; } .agent .cp.done { background:#dcfce7; border-color:#bbf7d0; color:#15803d; }
   .agent .invitees { border-top-color:#ddd6fe; }
+  .agents-cp:hover { background:#ede9fe; color:#6d28d9; } .agents-cp.done { color:#15803d; background:#dcfce7; }
   .invite-msg { font-size:12.5px; color:#15803d; } .invite-msg:empty { display:none; } .invite-msg.err { color:#dc2626; }
   .invitees { display:grid; gap:2px; border-top:1px solid #cfe9d6; padding-top:8px; margin-top:2px; max-height:190px; overflow:auto; }
   .inv { display:flex; align-items:center; gap:9px; padding:5px 4px; border-radius:8px; }

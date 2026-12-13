@@ -1173,7 +1173,7 @@ async function main() {
       async function paintAgents() {
         const r = await api().catch(() => null);
         if (!r?.ok) return;
-        const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number }[] };
+        const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number; url: string }[] };
         const box = $("agents");
         box.hidden = !items.length;
         box.innerHTML = "";
@@ -1202,12 +1202,25 @@ async function main() {
             $("agentOut").hidden = true;
             paintAgents();
           };
-          row.append(av, b, rev);
+          const cp = document.createElement("button");
+          cp.type = "button";
+          cp.className = "agents-rev agents-cp";
+          cp.title = `Copiar la liga de ${g.name}`;
+          cp.innerHTML = COPY_ICON;
+          cp.onclick = async () => {
+            await navigator.clipboard.writeText(g.url).catch(() => {});
+            cp.innerHTML = CHECK;
+            cp.classList.add("done");
+            toast(`Liga de ${g.name} copiada`);
+            setTimeout(() => ((cp.innerHTML = COPY_ICON), cp.classList.remove("done")), 1600);
+          };
+          row.append(av, b, cp, rev);
           box.append(row);
         }
       }
       $("share").addEventListener("click", () => paintAgents());
       $("copy").addEventListener("click", () => paintAgents());
+      const COPY_ICON = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
       // Copiar con palomita en el mismo botón (y aviso) para que se note que sí se copió.
       const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
       const copyBtn = (btnId: string, inputId: string, what: string) => {

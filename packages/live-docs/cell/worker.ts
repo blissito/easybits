@@ -383,7 +383,19 @@ const app = {
         const token = await signTicket(env.SECRET, { doc: id, role: "edit", exp, sub: name, name, via: "agent", jti });
         return json({ jti, name, url: `${publicOrigin(url)}/mcp/${token}`, expiresAt: new Date(exp * 1000).toISOString() });
       }
-      return toDo(env, `/agents?id=${id}`, admin, req);
+      // La lista trae la liga de cada agente (se vuelve a firmar con su mismo jti) para poder copiarla otra vez.
+      const r = await toDo(env, `/agents?id=${id}`, admin, req);
+      if (!r.ok) return r;
+      const { items } = (await r.json()) as { items: { jti: string; name: string; createdAt: number }[] };
+      return json({
+        items: await Promise.all(
+          items.map(async (g) => {
+            const exp = Math.floor(g.createdAt / 1000) + 365 * 86400;
+            const token = await signTicket(env.SECRET, { doc: id, role: "edit", exp, sub: g.name, name: g.name, via: "agent", jti: g.jti });
+            return { ...g, url: `${publicOrigin(url)}/mcp/${token}` };
+          }),
+        ),
+      });
     }
 
     // Invitados y su estado. POST lo usa EasyBits al invitar por API/MCP/CLI (ticket admin).
