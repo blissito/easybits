@@ -223,6 +223,9 @@ export function landingHtml(who?: Visitor): string {
   footer { height:clamp(34px, calc(var(--u) * 4), 60px); display:flex; align-items:center; justify-content:space-between; font-size:clamp(11.5px, calc(var(--u) * .86), 13.5px); color:var(--muted); }
   footer a { color:var(--soft); font-weight:500; }
   footer a:hover { color:var(--ink); }
+  /* deja libre la píldora «Hecha con EasyBits» que la célula pinta abajo a la izquierda */
+  footer { padding-left:clamp(0px, calc(210px - (100vw - 1320px) / 2), 210px); }
+  footer .legal a { font-weight:400; }
 
   /* Entrada suave, una sola vez. */
   .rise { animation:rise .8s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d, 0s); }
@@ -310,7 +313,7 @@ export function landingHtml(who?: Visitor): string {
 
 <footer>
   <span><span data-t="by">${t.by}</span> <a href="https://www.easybits.cloud">EasyBits</a> · <a class="eb" href="https://www.easybits.cloud/login" data-t="eb">${t.eb}</a></span>
-  <a class="mx" href="/privacidad">Privacidad</a><span class="dot">·</span><a class="mx" href="/terminos">Términos</a><span class="dot">·</span><span class="mx" data-t="made">${t.made}</span>
+  <span class="mx legal"><a href="/privacidad">Privacidad</a> · <a href="/terminos">Términos</a> · <span data-t="made">${t.made}</span></span>
 </footer>
 
 <script>
