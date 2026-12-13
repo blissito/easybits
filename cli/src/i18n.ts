@@ -1,5 +1,5 @@
-// Un idioma según el locale: el CLI habla español con LANG=es_* (o `--lang es` / EASYBITS_LANG=es)
-// y en otro caso inglés. Dos piezas:
+// Un idioma según el locale: el CLI habla español por defecto e inglés con LANG=en_* (o `--lang en` /
+// EASYBITS_LANG=en). Dos piezas:
 // - `t(en, es)`: los textos propios del CLI (errores, pistas, líneas de éxito, ayuda). Las llaves
 //   de --json NUNCA se traducen; sólo el texto para personas (y `error`/`hint`, que son prosa).
 // - `serverText(msg)`: la API de EasyBits contesta casi todo en inglés y algunos mensajes de las
@@ -13,8 +13,9 @@ let current: Lang | null = null;
 /** Idioma de esta ejecución: `--lang`, luego EASYBITS_LANG, luego LC_ALL / LC_MESSAGES / LANG. */
 export function detectLang(flag?: string, env: Record<string, string | undefined> = process.env): Lang {
   const pick = (v?: string): Lang | null =>
-    v && /^es\b|^es[_-]/i.test(v) ? "es" : v && /^en\b|^en[_-]|^c$|^posix$/i.test(v) ? "en" : null;
-  return pick(flag) ?? pick(env.EASYBITS_LANG) ?? pick(env.LC_ALL) ?? pick(env.LC_MESSAGES) ?? pick(env.LANG) ?? "en";
+    v && /^es\b|^es[_-]/i.test(v) ? "es" : v && /^en\b|^en[_-]/i.test(v) ? "en" : null;
+  // EasyBits es una nube en español: inglés sólo si el locale lo pide (en_*) o con --lang en.
+  return pick(flag) ?? pick(env.EASYBITS_LANG) ?? pick(env.LC_ALL) ?? pick(env.LC_MESSAGES) ?? pick(env.LANG) ?? "es";
 }
 
 export function setLang(l: Lang) {

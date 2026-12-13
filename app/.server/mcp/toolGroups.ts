@@ -44,6 +44,8 @@ export type ToolGroupKey =
   | "admin-crons"
   // Bittor de «Mis crons» (cualquier cuenta). Strict, fuera del menú de conectores.
   | "my-crons"
+  // Agente de FancyFiles (flamita): documentos vivos + leer la web. Strict, fuera del menú de conectores.
+  | "fancyfiles"
   | "all";
 
 export interface ToolGroup {
@@ -296,6 +298,7 @@ export const CORE_ALLOWLIST = new Set<string>([
   "get_learning_progress",
   "list_my_crons", "create_cron", "update_cron", "delete_cron", "run_my_cron", "wait_cron_run",
   "inbox_create", "inbox_list", "inbox_read", "inbox_update", "inbox_rotate", "inbox_delete",
+  "live_doc_create", "live_doc_list", "live_doc_get", "live_doc_edit", "live_doc_share", "live_doc_history", "live_doc_export", "live_doc_schedule", "live_doc_delete",
   "create_form",
   "list_forms",
   "list_form_submissions",
@@ -806,6 +809,13 @@ export const SITIOS_ALLOWLIST = new Set<string>([
   "get_file", "list_files", "upload_file",
 ]);
 
+/** Agente que atiende y mantiene FancyFiles (fancyfiles.app): documentos vivos y leer la web. Nada de
+ *  archivos, cajas, cobros ni hosting: es un agente de soporte, no de operación. */
+export const FANCYFILES_ALLOWLIST = new Set<string>([
+  "live_doc_create", "live_doc_list", "live_doc_get", "live_doc_edit", "live_doc_share", "live_doc_history", "live_doc_export", "live_doc_schedule", "live_doc_delete",
+  "web_search", "web_fetch", "web_extract", "web_extract_status", "web_map",
+]);
+
 /** Copiloto del panel de crons: leer estado/historial y PROPONER correr o pausar (el humano
  *  aprueba con su sesión). Las tools exigen superusuario; ver mcp/tools/adminCrons.ts. */
 export const ADMIN_CRONS_ALLOWLIST = new Set<string>([
@@ -915,6 +925,7 @@ export const GROUP_ALLOWLISTS: Partial<Record<ToolGroupKey, Set<string>>> = {
   sitios: SITIOS_ALLOWLIST,
   "admin-crons": ADMIN_CRONS_ALLOWLIST,
   "my-crons": MY_CRONS_ALLOWLIST,
+  fancyfiles: FANCYFILES_ALLOWLIST,
 };
 
 // Keep `toolCount` honest: derive it from the real allowlist size for every
@@ -931,7 +942,7 @@ for (const g of TOOL_GROUPS) {
 
 /** ¿Este grupo acota `run_tool` por sí solo? (no confundir con el bucket `scripting`). */
 /** Buckets strict que NO son grupos de conector (no salen en TOOL_GROUPS ni en el menú). */
-const STRICT_BUCKETS = new Set<string>(["admin-crons", "my-crons"]);
+const STRICT_BUCKETS = new Set<string>(["admin-crons", "my-crons", "fancyfiles"]);
 
 export function isStrictGroup(key: string): boolean {
   if (STRICT_BUCKETS.has(key)) return true;

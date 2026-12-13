@@ -1,0 +1,164 @@
+// Documentos vivos en EasyBits = el paquete `packages/live-docs` (@easybits.cloud/live-docs) + este
+// ADAPTADOR: de quién es cada documento (Prisma `LiveDoc`), el límite del plan y el nombre que firma.
+// El contenido vive en la app de la célula (LIVE_DOCS_URL + LIVE_DOCS_SECRET). Fuente única de REST
+// (/api/v2/live-docs), MCP (live_doc_*) y CLI (`easybits live`). Ghosty Studio y los partners usan el
+// mismo paquete con su propio adaptador.
+import type { LiveDoc } from "@prisma/client";
+import {
+  createLiveDocsClient,
+  createLiveDocsService,
+  type LiveDocRecord,
+  type LiveDocsClient,
+  type LiveDocsService,
+  type LiveDocInvite,
+  verifyBody,
+} from "../../../packages/live-docs/src/index";
+import { sendTransactional } from "../emails/sendTransactional";
+import { db } from "../db";
+import type { AuthContext } from "../apiAuth";
+import { requireScope } from "../apiAuth";
+import { getUserPlan, type PlanKey } from "~/lib/plans";
+import { exportLiveDoc, isExportFormat, type ExportFormat } from "./liveDocExport";
+import { storeRender } from "./fleetRender";
+
+export const LIVE_DOC_LIMITS: Record<PlanKey, number> = { Byte: 10, Mega: 100, Tera: 1000 };
+
+const bad = (error: string, status = 400) => Response.json({ error }, { status });
+
+let client: LiveDocsClient | null = null;
+function liveDocsClient(): LiveDocsClient {
+  const baseUrl = process.env.LIVE_DOCS_URL || "";
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!baseUrl || !secret) throw bad("Los documentos vivos no están configurados en este servidor (LIVE_DOCS_URL/LIVE_DOCS_SECRET).", 503);
+  return (client ??= createLiveDocsClient({ baseUrl, secret }));
+}
+
+const record = (d: LiveDoc): LiveDocRecord => ({ id: d.id, docId: d.cellDocId, title: d.title, createdAt: d.createdAt, updatedAt: d.updatedAt });
+
+/** El servicio de documentos vivos de ESTA cuenta. Los errores del cliente salen como Response HTTP. */
+export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: string, format: string): ReturnType<typeof exportLiveDoc> } {
+  const ownerId = ctx.user.id;
+  const service = createLiveDocsService({
+    client: liveDocsClient(),
+    author: () => (ctx.user as any).displayName || String(ctx.user.email || "").split("@")[0] || "EasyBits",
+    list: async () => (await db.liveDoc.findMany({ where: { ownerId }, orderBy: { updatedAt: "desc" }, take: 500 })).map(record),
+    find: async (ref) => {
+      const byId = /^[a-f0-9]{24}$/i.test(ref) ? await db.liveDoc.findFirst({ where: { id: ref, ownerId } }) : null;
+      const d = byId ?? (await db.liveDoc.findFirst({ where: { ownerId, title: ref }, orderBy: { createdAt: "desc" } }));
+      return d ? record(d) : null;
+    },
+    assertCanCreate: async () => {
+      const plan = getUserPlan(ctx.user as any);
+      const count = await db.liveDoc.count({ where: { ownerId } });
+      if (count >= LIVE_DOC_LIMITS[plan]) throw bad(`Tu plan ${plan} incluye ${LIVE_DOC_LIMITS[plan]} documentos vivos y ya los usaste. Borra uno o sube de plan.`, 402);
+    },
+    save: async ({ docId, title }) => record(await db.liveDoc.create({ data: { ownerId, cellDocId: docId, title } })),
+    rename: async (id, title) => void (await db.liveDoc.update({ where: { id }, data: { title } })),
+    touch: async (id) => void (await db.liveDoc.update({ where: { id }, data: { updatedAt: new Date() } })),
+    remove: async (id) => void (await db.liveDoc.delete({ where: { id } })),
+    invite: sendInvite,
+    // El archivo lleva el contenido del documento: privado, liga firmada de 24 h.
+    exportDoc: async (doc, format) => {
+      const f = await exportLiveDoc(doc, format);
+      const stored = await storeRender(ctx, f.bytes, f.contentType, doc.title, f.ext, { access: "private" });
+      return { filename: f.filename, ...stored };
+    },
+    notFound: (message) => bad(message, 404) as unknown as Error,
+  });
+
+  // Scopes de la API key + errores del cliente (LiveDocsError {status}) → Response, como el resto de la API.
+  const scoped = <A extends unknown[], R>(scope: "READ" | "WRITE" | "DELETE", fn: (...a: A) => Promise<R>) =>
+    async (...a: A): Promise<R> => {
+      requireScope(ctx, scope);
+      try {
+        return await fn(...a);
+      } catch (e) {
+        if (e instanceof Response) throw e;
+        const status = (e as { status?: number }).status;
+        if (status) throw bad((e as Error).message, status >= 500 ? 502 : status);
+        throw e;
+      }
+    };
+  return {
+    list: scoped("READ", service.list),
+    create: scoped("WRITE", service.create),
+    get: scoped("READ", service.get),
+    edit: scoped("WRITE", service.edit),
+    // Invitar manda un correo a nombre de la cuenta: pide WRITE; una liga simple, READ.
+    share: (ref: string, input: { role?: "edit" | "view"; days?: number; to?: string; name?: string; access?: "invited" | "view" | "edit" } = {}) =>
+      scoped(input.to || input.access ? "WRITE" : "READ", service.share)(ref, input),
+    history: scoped("READ", service.history),
+    export: scoped("WRITE", service.export),
+    /** Los bytes, para descargar directo (REST): no se guarda copia. */
+    download: scoped("READ", async (ref: string, format: string) => {
+      if (!isExportFormat(format)) throw bad("format: pdf | docx | xlsx | csv");
+      const doc = await service.get(ref);
+      return exportLiveDoc({ title: doc.title, markdown: doc.markdown ?? "" }, format);
+    }),
+    inviteToDoc: scoped("WRITE", service.inviteToDoc),
+    schedule: scoped("WRITE", service.schedule),
+    alarms: scoped("READ", service.alarms),
+    unschedule: scoped("WRITE", service.unschedule),
+    delete: scoped("DELETE", service.delete),
+  };
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** El correo de invitación: la liga personal va SÓLO aquí (nunca regresa a quien invita). */
+async function sendInvite(i: LiveDocInvite): Promise<void> {
+  const until = new Date(i.expiresAt).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
+<div style="max-width:520px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
+<p style="margin:0 0 6px;color:#6b7280;font-size:14px">Hola ${esc(i.name)},</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3">${esc(i.from)} te invitó a ${i.role === "view" ? "ver" : "llenar"} «${esc(i.title)}»</h1>
+<p style="margin:0 0 22px;font-size:15px;line-height:1.6">Es un documento en vivo: lo editan juntos en tiempo real. Esta liga es <b>sólo tuya</b>: todo lo que escribas quedará registrado a tu nombre, con fecha y hora.</p>
+<a href="${esc(i.url)}" style="display:inline-block;background:#1d6fe0;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px">Abrir el documento</a>
+<p style="margin:22px 0 0;color:#6b7280;font-size:12.5px;line-height:1.5">No la reenvíes: quien la abra escribirá como tú. Vence el ${esc(until)}. Si no esperabas este correo, ignóralo.</p>
+</div></body></html>`;
+  await sendTransactional({ to: i.to, subject: `${i.from} te invitó a «${i.title}»`, html });
+}
+
+/** Invitaciones a la hora: tope por documento para que una liga compartida no sirva para mandar spam. */
+const INVITES_PER_HOUR = 20;
+const inviteLog = new Map<string, number[]>();
+
+/**
+ * Invitación pedida DESDE EL EDITOR (la app de la célula la firma con LIVE_DOCS_SECRET). El documento
+ * tiene dueño en EasyBits; se invita a su nombre y con la misma pieza que usan REST/MCP/CLI.
+ */
+/** Descarga pedida desde el editor de la célula (firmada): EasyBits lee el documento y lo convierte. */
+export async function exportFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { doc: string; format: string; at: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Petición vencida", 401);
+  if (!isExportFormat(b.format)) throw bad("format: pdf | docx | xlsx | csv");
+  const d = await db.liveDoc.findFirst({ where: { cellDocId: String(b.doc) } });
+  if (!d) throw bad("Documento no encontrado", 404);
+  const snap = await liveDocsClient().get(d.cellDocId);
+  return exportLiveDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, b.format as ExportFormat);
+}
+
+export async function inviteFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; at: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Invitación vencida", 401);
+  const d = await db.liveDoc.findFirst({ where: { cellDocId: String(b.doc) } });
+  if (!d) throw bad("Documento no encontrado", 404);
+  const now = Date.now();
+  const recent = (inviteLog.get(d.id) ?? []).filter((t) => now - t < 3_600_000);
+  if (recent.length >= INVITES_PER_HOUR) throw bad("Demasiadas invitaciones en una hora para este documento. Intenta más tarde.", 429);
+  inviteLog.set(d.id, [...recent, now]);
+  const service = createLiveDocsService({
+    client: liveDocsClient(),
+    author: () => String(b.from || "Alguien").slice(0, 80),
+    list: async () => [],
+    find: async () => record(d),
+    save: async () => record(d),
+    remove: async () => {},
+    invite: sendInvite,
+  });
+  return service.inviteToDoc(record(d), { to: b.email, name: b.name, role: "edit", from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
+}

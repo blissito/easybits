@@ -294,6 +294,24 @@ easybits inbox rm builds --yes
 
 Un webhook de EasyBits que llega a tu terminal: lo que entra a la URL te alcanza en vivo con \`listen\` (en Claude Code, córrelo con Monitor: cada línea despierta al agente) o te espera para \`read\`. Un cron le escribe con \`--notify inbox:builds\`. Quien tenga la URL puede escribir: no la publiques.
 
+\`\`\`bash
+easybits live create --title Precios --md "- Bolillo \\$3" --open   # imprime la liga para editar (quien la abre escribe)
+easybits live ls                                            # tus documentos vivos
+easybits live get Precios --blocks                          # el markdown, o los ids de los bloques con --blocks
+easybits live edit Precios --append "- Concha \\$12"        # o --block <id> --md <texto>, --title <t>
+easybits live share Precios --view --days 7                 # liga de sólo lectura (igual en vivo); default: editar, 30 días
+easybits live share Contrato --to juan@ejemplo.mx --name "Juan Pérez"   # invitación personal por correo: lo que escriba Juan queda a su nombre (verificado)
+easybits live share Contrato --access invited               # sólo entran personas invitadas (cierra las ligas anónimas, incluso las ya repartidas)
+easybits live export Contrato --format pdf                  # también docx (Word), xlsx (Excel, una hoja por tabla), csv
+easybits live history Contrato                              # quién cambió qué y cuándo; --evidence = bitácora completa con hashes (JSON)
+easybits live open Precios                                  # lo abre en el navegador
+easybits live schedule Precios --block <id> --url https://open.er-api.com/v6/latest/USD --template "Dólar: {{rates.MXN}}" --every 60
+easybits live alarms Precios                                # --rm <alarm-id> para borrar una
+easybits live rm Precios --yes
+\`\`\`
+
+Documentos vivos: varias personas y agentes los editan a la vez en el navegador, con el puntero y el nombre de cada quien en tiempo real, y un bloque se puede actualizar solo (\`schedule\` trae una URL cada N minutos y escribe el resultado). La liga de \`create\`/\`share\` da edición a quien la abra: compártela sólo con quien deba escribir.
+
 ### Crons de la plataforma (sólo administradores)
 
 \`\`\`bash

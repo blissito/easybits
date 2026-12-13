@@ -1,0 +1,118 @@
+// Esquema del SQLite de la célula (Drizzle, migraciones versionadas en cell/drizzle).
+// Cada fila lleva `doc`: así el mismo esquema sirve en una instancia por documento (escala horizontal:
+// `getByName(docId)`) o en una sola instancia con muchos documentos (wrangler dev / respaldo).
+import { customType, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+/** BLOB ⇄ Uint8Array (SqlStorage regresa ArrayBuffer). */
+const bytes = customType<{ data: Uint8Array; driverData: ArrayBuffer | Uint8Array }>({
+  dataType: () => "blob",
+  toDriver: (v) => v,
+  fromDriver: (v) => (v instanceof Uint8Array ? v : new Uint8Array(v)),
+});
+
+export const docs = sqliteTable("docs", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  rev: integer("rev").notNull().default(0),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  /** JSON: nombres de quienes escribieron (para «X con A y B»). */
+  authors: text("authors").notNull().default("[]"),
+  /** Acceso general de las ligas anónimas: invited | view | edit. */
+  access: text("access").notNull().default("edit"),
+});
+
+/** Estado del Y.Doc: un update por fila, compactado cada tanto. */
+export const yupdates = sqliteTable(
+  "yupdates",
+  {
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    doc: text("doc").notNull(),
+    data: bytes("data").notNull(),
+  },
+  (t) => [index("yupdates_doc").on(t.doc, t.seq)],
+);
+
+/** Bitácora de autoría: nunca se borra ni se compacta; cada fila encadena el hash de la anterior. */
+export const edits = sqliteTable(
+  "edits",
+  {
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    doc: text("doc").notNull(),
+    at: integer("at").notNull(),
+    who: text("who").notNull(),
+    name: text("name").notNull(),
+    via: text("via").notNull(),
+    ip: text("ip"),
+    ua: text("ua"),
+    ins: integer("ins").notNull(),
+    del: integer("del").notNull(),
+    data: bytes("data").notNull(),
+    dataHash: text("data_hash").notNull(),
+    hash: text("hash").notNull(),
+  },
+  (t) => [index("edits_doc").on(t.doc, t.seq)],
+);
+
+/** clientID de Yjs → identidad que lo usó primero. */
+export const yclients = sqliteTable(
+  "yclients",
+  {
+    doc: text("doc").notNull(),
+    client: integer("client").notNull(),
+    who: text("who").notNull(),
+    name: text("name").notNull(),
+    via: text("via").notNull(),
+    at: integer("at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.doc, t.client] })],
+);
+
+/** Estado completo cada N eslabones, para reconstruir versiones rápido. */
+export const checkpoints = sqliteTable(
+  "checkpoints",
+  {
+    doc: text("doc").notNull(),
+    seq: integer("seq").notNull(),
+    state: bytes("state").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.doc, t.seq] })],
+);
+
+/** Invitaciones personales y su estado (invitado / abrió / escribió). */
+export const invites = sqliteTable(
+  "invites",
+  {
+    doc: text("doc").notNull(),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    invitedBy: text("invited_by"),
+    invitedAt: integer("invited_at"),
+    openedAt: integer("opened_at"),
+    wroteAt: integer("wrote_at"),
+  },
+  (t) => [primaryKey({ columns: [t.doc, t.email] })],
+);
+
+/**
+ * Despertadores que la instancia default (el reloj) guarda para los documentos cuya instancia no pudo
+ * poner su propia alarma. Al vencer, el reloj llama `/wake` en la instancia del documento.
+ */
+export const wakeups = sqliteTable("wakeups", {
+  doc: text("doc").primaryKey(),
+  at: integer("at").notNull(),
+});
+
+/** Alarmas de cada documento (en su instancia). */
+export const alarms = sqliteTable(
+  "alarms",
+  {
+    id: text("id").primaryKey(),
+    doc: text("doc").notNull(),
+    at: integer("at").notNull(),
+    everyS: integer("every_s"),
+    action: text("action").notNull(),
+    lastError: text("last_error"),
+  },
+  (t) => [index("alarms_at").on(t.at), index("alarms_doc").on(t.doc)],
+);

@@ -17,7 +17,7 @@ export function example(line: string): string {
 const GLOBAL_FLAGS_EN = `Global flags:
   --json           Machine output: JSON on stdout, errors included
   --token <key>    API key for this call (prefer EASYBITS_API_KEY: argv leaks to ps)
-  --lang <es|en>   Language (default: from LANG; also EASYBITS_LANG)
+  --lang <es|en>   Language (default: Spanish; English with LANG=en_*; also EASYBITS_LANG)
   -h, --help       Help (also: easybits <command> --help)
   -v, --version    Print the CLI version
 
@@ -39,7 +39,7 @@ Exit codes: 0 ok, 1 API error, 2 usage error, 3 not logged in or bad key`;
 const GLOBAL_FLAGS_ES = `Flags globales:
   --json           Salida para máquinas: JSON en stdout, errores incluidos
   --token <key>    API key para esta llamada (mejor EASYBITS_API_KEY: argv se ve en ps)
-  --lang <es|en>   Idioma (default: el de LANG; también EASYBITS_LANG)
+  --lang <es|en>   Idioma (default: español; inglés con LANG=en_*; también EASYBITS_LANG)
   -h, --help       Ayuda (también: easybits <comando> --help)
   -v, --version    Imprime la versión del CLI
 

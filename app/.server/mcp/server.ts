@@ -35,6 +35,7 @@ import { importHtml, type ImportHtmlInput } from "./tools/importHtml";
 import { registerAdminCronTools } from "./tools/adminCrons";
 import { registerUserCronTools } from "./tools/userCrons";
 import { registerInboxTools } from "./tools/inboxes";
+import { registerLiveDocTools } from "./tools/liveDocs";
 import { safeImageBlock } from "./safeImageBlock";
 import { offloadOversizedRead } from "./offloadOversizedRead";
 import { installDynamicTools } from "./dynamicTools";
@@ -607,6 +608,7 @@ export function createMcpServer(groups?: string[], denyTools?: string[]) {
   registerUserCronTools(server, wrapHandler);
   // Buzones de eventos (webhook propio que llega a la terminal o se guarda para después).
   registerInboxTools(server, wrapHandler);
+  registerLiveDocTools(server, wrapHandler);
 
   // Apply the group's allowlist by disabling tools outside it.
   // Disabled tools stay in `_registeredTools`, so `run_tool` can still

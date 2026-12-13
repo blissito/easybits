@@ -2221,3 +2221,16 @@ model HostingOffer {
   @@index([clientEmail, status])
   @@index([fromUserId, status])
 }
+
+/// Documento vivo (`liveDocOperations.ts`): el contenido vive en la app `fancyfiles` de Ghosty
+/// Células (una instancia del DO por documento); aquí sólo de quién es y cómo se llama en la célula.
+model LiveDoc {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId   String   @db.ObjectId
+  cellDocId String   @unique
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+}

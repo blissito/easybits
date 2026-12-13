@@ -2446,6 +2446,104 @@ paths:
       responses:
         "200": { description: El buzón con su URL nueva., content: { application/json: { schema: { $ref: "#/components/schemas/Inbox" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v2/live-docs:
+    get:
+      tags: [LiveDocs]
+      operationId: listLiveDocs
+      summary: Listar tus documentos vivos
+      responses:
+        "200":
+          description: "{ items:[{ id, title, createdAt, updatedAt }] }"
+          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/LiveDoc" } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [LiveDocs]
+      operationId: createLiveDoc
+      summary: Crear documento vivo
+      description: "Lo editan varias personas y agentes a la vez (puntero y nombre de cada quien) y se puede actualizar solo con alarmas. Regresa `share.url`: liga para editar. Límite por plan: Byte 10, Mega 100, Tera 1000."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                markdown: { type: string, description: "Contenido inicial (#, ##, -, - [ ], >, ```)" }
+                access: { type: string, enum: [edit, view, invited], description: "Quién entra con liga anónima (default edit). invited = sólo invitaciones personales (contratos)." }
+      responses:
+        "201": { description: "El documento con `rev`, `blocks`, `access` y `share: { url, role, expiresAt }` (null con access=invited)." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { description: "Llegaste al límite de tu plan." }
+        "503": { description: "Documentos vivos no configurados en este servidor." }
+  /api/v2/live-docs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, description: "id o título" }
+    get:
+      tags: [LiveDocs]
+      operationId: getLiveDoc
+      summary: Leer un documento vivo (como está ahora)
+      responses:
+        "200": { description: "{ id, title, rev, markdown, blocks:[{ id, type, md, status, author }] }" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [LiveDocs]
+      operationId: editLiveDoc
+      summary: Editar (append, ops por id de bloque, título)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                append: { type: string, description: "Markdown que se agrega al final" }
+                ops: { type: array, items: { type: object }, description: "insert {after?, block} · replace {id, md?, type?, status?} · delete {id}" }
+                title: { type: string }
+                baseRev: { type: integer, description: "409 si alguien cambió el documento después de esta versión" }
+      responses:
+        "200": { description: "{ rev, applied, failed:[{ index, ref, reason }], changed }" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "baseRev desfasado." }
+    delete:
+      tags: [LiveDocs]
+      operationId: deleteLiveDoc
+      summary: Borrar un documento vivo y sus alarmas
+      responses:
+        "200": { description: "{ ok, id }" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v2/live-docs/{id}/{op}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: op, in: path, required: true, schema: { type: string, enum: [share, alarms, history, export] } }
+    get:
+      tags: [LiveDocs]
+      operationId: listLiveDocAlarms
+      summary: "export: el archivo (?format=pdf|docx|xlsx|csv) · alarms: alarmas del documento · history: quién cambió qué y cuándo (?evidence=1 = bitácora completa con cadena de hashes, IP y navegador)"
+      parameters:
+        - { name: evidence, in: query, required: false, schema: { type: string, enum: ["1"] } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [pdf, docx, xlsx, csv] } }
+      responses:
+        "200": { description: "alarms → { items:[{ id, at, every_s, action, last_error }] } · history → { revisions:[{ from, to, start, end, name, via, verified, ins, del, edits, hash }] } · evidence → { doc, head, rule, markdown, edits:[…] }" }
+    post:
+      tags: [LiveDocs]
+      operationId: liveDocOp
+      summary: "share: liga { role?: edit|view, days? }, o invitación personal por correo { to, name? } (la liga no se regresa; lo que escriba queda a su nombre, verificado), o sólo el acceso general { access: invited|view|edit } (pedir liga lo abre si hacía falta) · alarms: { block, url, template?, everyMinutes?, at? } (el bloque se actualiza solo)"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { description: "export { format } → { url, urlExpiresAt, fileId, filename } (privada, 24 h) · share → { url, role, expiresAt } · con to → { invited, name, role, expiresAt }" }
+        "201": { description: "alarms → { id, at, every_s }" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v2/live-docs/{id}/{op}/{alarmId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: op, in: path, required: true, schema: { type: string, enum: [alarms] } }
+      - { name: alarmId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [LiveDocs]
+      operationId: deleteLiveDocAlarm
+      summary: Borrar una alarma
+      responses:
+        "200": { description: "{ ok }" }
   /api/v2/inboxes/{id}/events:
     parameters:
       - name: id
@@ -3731,6 +3829,13 @@ components:
         lastError: { type: string, nullable: true }
         failCount: { type: integer, description: "fallas seguidas; a las 20 se apaga solo" }
         createdAt: { type: string, format: date-time }
+    LiveDoc:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     Inbox:
       type: object
       properties:

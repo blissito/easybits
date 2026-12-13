@@ -5,8 +5,8 @@ import { detectLang, langFlag, serverText } from "./i18n.ts";
 test("el idioma: --lang, luego EASYBITS_LANG, luego el locale; inglés por default", () => {
   assert.equal(detectLang(undefined, { LANG: "es_MX.UTF-8" }), "es");
   assert.equal(detectLang(undefined, { LANG: "en_US.UTF-8" }), "en");
-  assert.equal(detectLang(undefined, {}), "en");
-  assert.equal(detectLang(undefined, { LANG: "C" }), "en");
+  assert.equal(detectLang(undefined, {}), "es");
+  assert.equal(detectLang(undefined, { LANG: "C" }), "es");
   assert.equal(detectLang("en", { LANG: "es_MX" }), "en");
   assert.equal(detectLang(undefined, { EASYBITS_LANG: "es", LANG: "en_US" }), "es");
   assert.equal(detectLang(undefined, { LC_ALL: "es_ES.UTF-8", LANG: "en_US" }), "es");

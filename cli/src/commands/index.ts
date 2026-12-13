@@ -20,6 +20,7 @@ import { secrets } from "./secrets.js";
 import { crons } from "./crons.js";
 import { inbox } from "./inbox.js";
 import { documents } from "./documents.js";
+import { live } from "./live.js";
 import { video } from "./video.js";
 
 // El orden aquí es el orden de la ayuda.
@@ -44,6 +45,7 @@ export const COMMANDS: Command[] = [
   files,
   websites,
   documents,
+  live,
   video,
   providers,
   webCmd,

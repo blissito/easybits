@@ -165,6 +165,24 @@ easybits inbox rm builds --yes
 
 An EasyBits webhook that reaches your terminal: whatever hits the URL reaches you live with \`listen\` (in Claude Code, run it with Monitor: each line wakes the agent) or waits for \`read\`. A cron writes to it with \`--notify inbox:builds\`. Anyone with the URL can write: keep it private.
 
+\`\`\`bash
+easybits live create --title Prices --md "- Bolillo \\$3" --open    # prints the edit link (whoever opens it edits)
+easybits live ls                                            # your live documents
+easybits live get Prices --blocks                           # the markdown, or block ids with --blocks
+easybits live edit Prices --append "- Concha \\$12"          # or --block <id> --md <text>, --title <t>
+easybits live share Prices --view --days 7                  # read-only link (still live); default: edit, 30 days
+easybits live share Contract --to juan@example.com --name "Juan Pérez"   # personal invite by email: what Juan writes is recorded as his (verified)
+easybits live share Contract --access invited               # only invited people get in (closes anonymous links, even ones already shared)
+easybits live export Contract --format pdf                  # also docx (Word), xlsx (Excel, one sheet per table), csv
+easybits live history Contract                              # who changed what and when; --evidence = full hash-chained log (JSON)
+easybits live open Prices                                   # opens it in the browser
+easybits live schedule Prices --block <id> --url https://open.er-api.com/v6/latest/USD --template "USD: {{rates.MXN}}" --every 60
+easybits live alarms Prices                                 # --rm <alarm-id> to delete one
+easybits live rm Prices --yes
+\`\`\`
+
+Live documents: several people and agents edit them at once in the browser, with each one's pointer and name in real time, and a block can update itself (\`schedule\` fetches a URL every N minutes and writes the result). The link from \`create\`/\`share\` gives edit access to whoever opens it: share it only with people who should write.
+
 ### Platform crons (admins only)
 
 \`\`\`bash

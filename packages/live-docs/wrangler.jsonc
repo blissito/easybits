@@ -1,0 +1,17 @@
+// FancyFiles (fancyfiles.app): documentos vivos de EasyBits como app de Ghosty Células.
+// STATE es un namespace de Durable Objects: una instancia por documento (`doc:<id>`), cada una con su SQLite
+// (Drizzle, migraciones en cell/drizzle); la instancia default ("") es el reloj de alarmas.
+// Secretos (no van aquí): SECRET (= LIVE_DOCS_SECRET de EasyBits). En local, en `.dev.vars`.
+// Publicar: `npm run build && ghosty cells deploy dist/cell/worker.js --app fancyfiles --wrangler wrangler.jsonc`.
+{
+  "name": "fancyfiles",
+  "main": "dist/cell/worker.js",
+  "compatibility_date": "2026-01-01",
+  "durable_objects": {
+    "bindings": [{ "name": "STATE", "class_name": "Docs" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Docs"] }],
+  "vars": {
+    "CALLBACK_URL": "https://www.easybits.cloud/api/v2/live-docs/tick"
+  }
+}

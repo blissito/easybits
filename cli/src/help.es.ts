@@ -478,4 +478,49 @@ export const HELP_ES: Record<string, string> = {
   "status: rendering → ready | failed": "status: rendering → ready | failed",
   "List AI-generated videos (prompt → clip), newest first": "Enlista los videos generados con IA (prompt → clip), los más nuevos primero",
   "How many (default 50, max 100)": "Cuántos (default 50, máximo 100)",
+  // live (documentos vivos)
+  "Live documents: edited by people and agents at the same time (live pointers with names) and self-updating with alarms": "Documentos vivos: los editan personas y agentes a la vez (con el puntero y el nombre de cada quien) y se actualizan solos con alarmas",
+  "List your live documents": "Lista tus documentos vivos",
+  "Create a live document and print its edit link (whoever opens it can edit)": "Crea un documento vivo e imprime su liga para editar (quien la abre puede escribir)",
+  "Document title": "Título del documento",
+  "Initial content in markdown": "Contenido inicial en markdown",
+  "Read the initial markdown from a file (- = stdin)": "Lee el markdown inicial de un archivo (- = stdin)",
+  "Open it in the browser": "Ábrelo en el navegador",
+  "Print a live document as it is right now (markdown; --blocks for block ids)": "Imprime un documento vivo tal como está ahora (markdown; --blocks para ver los ids de los bloques)",
+  "List blocks with their ids (to edit or schedule one)": "Lista los bloques con su id (para editar o programar uno)",
+  "Append markdown, replace a block or rename; people with it open see it instantly": "Agrega markdown, reemplaza un bloque o renombra; quien lo tenga abierto lo ve al instante",
+  "Markdown added at the end": "Markdown que se agrega al final",
+  "Append the markdown of a file (- = stdin)": "Agrega el markdown de un archivo (- = stdin)",
+  "Block to replace (see live get --blocks)": "Bloque a reemplazar (ver live get --blocks)",
+  "New text for --block": "Texto nuevo para --block",
+  "New title": "Título nuevo",
+  "Print a link: edit (default) or view-only (still live); --to emails a personal invite instead":
+    "Imprime una liga: para editar (default) o sólo lectura (igual en vivo); con --to manda en su lugar una invitación personal por correo",
+  "Email a personal link: everything that person writes is recorded under their name (verified). The link is not printed":
+    "Manda por correo una liga personal: todo lo que esa persona escriba queda a su nombre (verificado). La liga no se imprime",
+  "Download a live document as PDF, Word (.docx), Excel (.xlsx, one sheet per table) or CSV":
+    "Descarga un documento vivo como PDF, Word (.docx), Excel (.xlsx, una hoja por tabla) o CSV",
+  "File format": "Formato del archivo",
+  "Where to save it (default: the document title in the current folder)": "Dónde guardarlo (default: el título del documento en la carpeta actual)",
+  "Name the invited person appears with (with --to)": "Nombre con el que aparece la persona invitada (con --to)",
+  "Who gets in with an anonymous link: invited = only people you invite by email (verified), view, edit":
+    "Quién entra con una liga anónima: invited = sólo quien invites por correo (verificado), view, edit",
+  "Only change general access (invited closes every anonymous link, even ones already shared)":
+    "Sólo cambia el acceso general (invited cierra toda liga anónima, incluso las ya repartidas)",
+  "Who changed what and when (revisions); --evidence prints the full hash-chained log":
+    "Quién cambió qué y cuándo (revisiones); --evidence imprime la bitácora completa con su cadena de hashes",
+  "Full log with hash chain, IP and browser of each change (JSON, to keep as evidence)":
+    "Bitácora completa con cadena de hashes, IP y navegador de cada cambio (JSON, para guardar como evidencia)",
+  "Read-only link": "Liga de sólo lectura",
+  "Days until it expires (default 30, max 365)": "Días hasta que vence (default 30, máx. 365)",
+  "Open a live document in the browser (edit link)": "Abre un documento vivo en el navegador (liga para editar)",
+  "Make a block update itself: fetch a URL every N minutes and write the result into it": "Haz que un bloque se actualice solo: trae una URL cada N minutos y escribe el resultado en él",
+  "Block to update (see live get --blocks)": "Bloque que se actualiza (ver live get --blocks)",
+  "https URL returning JSON or text": "URL https que regresa JSON o texto",
+  "Text with {{json.path}} and {{now}}": "Texto con {{ruta.del.json}} y {{now}}",
+  "Every N minutes (min 1)": "Cada N minutos (mínimo 1)",
+  "Once, at this date (ISO 8601)": "Una sola vez, en esta fecha (ISO 8601)",
+  "Delete this alarm": "Borra esta alarma",
+  "Delete a live document and its alarms; its links stop working": "Borra un documento vivo y sus alarmas; sus ligas dejan de funcionar",
+  "List a document's alarms; --rm <alarm-id> deletes one": "Lista las alarmas de un documento; --rm <alarm-id> borra una",
 };

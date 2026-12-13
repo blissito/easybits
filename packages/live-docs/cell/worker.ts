@@ -1,0 +1,241 @@
+/**
+ * Documentos vivos de EasyBits como app de Ghosty Células (FancyFiles: `fancyfiles.app`).
+ *
+ * API (Bearer = ticket firmado por EasyBits; también `?t=` para el visor y el WebSocket):
+ *   POST   /api/docs                    admin   {title, markdown? | blocks?} → documento
+ *   GET    /api/docs/:id                todos   → {id, title, rev, blocks, markdown}
+ *   PATCH  /api/docs/:id                edit    {ops, baseRev?, title?}
+ *   DELETE /api/docs/:id                admin
+ *   GET    /api/docs/:id/alarms         todos   · POST admin {at|every_s, action} · DELETE /alarms/:aid admin
+ *   POST   /api/docs/:id/share          edit    {role: "view"|"edit"} → {url} (una liga igual o menor a la tuya)
+ *   POST   /api/docs/:id/invite         edit    {email, name, from?} → EasyBits manda la liga personal a ese correo
+ *   GET    /api/docs/:id/invites        edit    → invitados con estado · POST admin {email, name, from} (lo registra EasyBits)
+ *   GET    /api/docs/:id/authors        todos   → quién es cada clientID (para pintar quién escribió)
+ *   GET    /api/docs/:id/history        edit    → revisiones · /compare?from=&to= · /evidence (bitácora)
+ *   GET    /api/docs/:id/ws?t=          edit/view (WebSocket: presencia, cursores, edición)
+ *   GET    /d/:id?t=                    el editor (HTML) · /assets/client.js su código
+ */
+import { normalizeBlock, newId, type Block } from "../src/blocks";
+// El editor del navegador (TipTap + Yjs), empaquetado por build.mjs.
+import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
+import { Docs } from "./doc-do";
+import { docInstance, type Namespace } from "./instances";
+import { pageHtml } from "./page";
+import { signBody, signTicket, verifyTicket, type Ticket } from "../src/ticket";
+import { accessFor, isAccess, type Access } from "../src/access";
+
+export { Docs };
+
+export type Env = {
+  /** Namespace del DO de la app: `getByName(n)` da una instancia con su propio SQLite (una por documento). */
+  STATE?: Namespace;
+  /** Nombre viejo del binding en `wrangler dev`. */
+  LOCAL_STATE?: Namespace;
+  SECRET: string;
+  CALLBACK_URL?: string;
+  /** Donde EasyBits recibe invitaciones firmadas. Default: el origen de CALLBACK_URL + /api/v2/live-docs/invite. */
+  INVITE_URL?: string;
+  EXPORT_URL?: string;
+};
+
+const DO_ORIGIN = "http://do";
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },
+  });
+
+function tokenOf(req: Request, url: URL): string | null {
+  const auth = req.headers.get("authorization");
+  if (auth?.startsWith("Bearer ")) return auth.slice(7).trim();
+  return url.searchParams.get("t");
+}
+
+/** `src` = la petición original (de ahí salen IP y navegador para la bitácora); `raw` = reenviarla tal cual (WebSocket). */
+async function toDo(env: Env, path: string, t: Ticket, src: Request, init: RequestInit = {}, raw?: Request) {
+  const headers = new Headers(raw ? raw.headers : init.headers);
+  // Identidad sólo del ticket verificado: lo que mande el navegador en estos encabezados se descarta.
+  headers.set("x-role", t.role);
+  for (const h of ["x-sub", "x-name", "x-via", "x-ip", "x-ua"]) headers.delete(h);
+  if (t.sub) headers.set("x-sub", encodeURIComponent(t.sub));
+  if (t.name) headers.set("x-name", encodeURIComponent(t.name));
+  if (t.via === "personal") headers.set("x-via", "personal");
+  const ip = src.headers.get("cf-connecting-ip");
+  if (ip) headers.set("x-ip", ip);
+  headers.set("x-ua", (src.headers.get("user-agent") || "").slice(0, 300));
+  const id = new URL(DO_ORIGIN + path).searchParams.get("id");
+  if (!id) throw new Error(`ruta del DO sin documento: ${path}`);
+  return docInstance(env, id).fetch(new Request(DO_ORIGIN + path, raw ? new Request(raw, { headers }) : { ...init, headers }));
+}
+
+const isLink = (t: Ticket) => t.role !== "admin" && t.via !== "personal";
+
+/** Acceso general del documento y el rol real del ticket (una liga anónima puede valer menos que lo que dice). */
+async function accessOf(env: Env, id: string, t: Ticket, src: Request): Promise<{ access: Access; role: Ticket["role"] | null; canChange: boolean } | null> {
+  const r = await toDo(env, `/access?id=${id}`, t, src);
+  if (r.status === 403) return { access: "invited", role: null, canChange: false };
+  if (!r.ok) return null;
+  return r.json();
+}
+
+const NO_ACCESS_PAGE = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sin acceso</title>
+<body style="font:16px/1.5 Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#111827">
+<div style="background:#fff;border-radius:16px;padding:32px;max-width:400px;box-shadow:0 10px 30px rgba(15,23,42,.08);text-align:center">
+<div style="font-size:34px">🔒</div><h1 style="font-size:20px;margin:8px 0">Este documento es sólo para personas invitadas</h1>
+<p style="color:#6b7280;margin:0">La liga que abriste ya no da acceso. Pídele a quien te la mandó que te invite por correo.</p></div></body></html>`;
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const p = url.pathname;
+
+    if (req.method === "OPTIONS")
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+          "access-control-allow-headers": "authorization, content-type",
+        },
+      });
+
+    if (p === "/" || p === "/health") return new Response("EasyBits · documentos vivos\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+
+    if (p === "/assets/client.js")
+      return new Response(CLIENT_JS, {
+        headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" },
+      });
+
+    // Editor: la página no lleva datos; los pide con el mismo ticket por el WebSocket.
+    let m = p.match(/^\/d\/([\w-]{6,40})$/);
+    if (m) {
+      const t = await verifyTicket(env.SECRET, url.searchParams.get("t"), m[1]);
+      if (!t) return new Response("Liga vencida o inválida.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+      if (isLink(t) && (await accessOf(env, m[1], t, req))?.role === null)
+        return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      return new Response(pageHtml(m[1], CLIENT_VERSION), {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" },
+      });
+    }
+
+    if (p === "/api/docs" && req.method === "POST") {
+      const t = await verifyTicket(env.SECRET, tokenOf(req, url), "*");
+      if (t?.role !== "admin") return json({ error: "no autorizado" }, 401);
+      const body = (await req.json().catch(() => ({}))) as { id?: string; title?: string; markdown?: string; blocks?: Block[]; access?: string };
+      const blocks = Array.isArray(body.blocks) ? body.blocks.map((b) => normalizeBlock(b, t.sub)).filter((b): b is Block => !!b) : undefined;
+      const id = body.id && /^[\w-]{6,40}$/.test(body.id) ? body.id : newId();
+      return toDo(env, `/create?id=${id}`, t, req, {
+        method: "POST",
+        body: JSON.stringify({ id, title: body.title || "Sin título", blocks, markdown: String(body.markdown || ""), ...(isAccess(body.access) ? { access: body.access } : {}) }),
+      });
+    }
+
+    m = p.match(/^\/api\/docs\/([\w-]{6,40})(\/ws|\/access|\/export|\/share|\/invites?|\/authors|\/history|\/compare|\/evidence|\/alarms(?:\/([\w-]+))?)?$/);
+    if (!m) return json({ error: "no encontrado" }, 404);
+    const [, id, sub, alarmId] = m;
+    const verified = await verifyTicket(env.SECRET, tokenOf(req, url), id);
+    if (!verified) return json({ error: "no autorizado" }, 401);
+    let t: Ticket = verified;
+
+    // El DO aplica el acceso general por su cuenta; aquí sólo hace falta para lo que decide el worker.
+    if (sub === "/ws") return toDo(env, `/ws?id=${id}`, t, req, {}, req);
+    if (sub === "/access") return toDo(env, `/access?id=${id}`, t, req, req.method === "POST" ? { method: "POST", body: await req.text() } : {});
+    if (isLink(t)) {
+      const a = await accessOf(env, id, t, req);
+      if (!a?.role) return json({ error: "Esta liga ya no da acceso: pide una invitación a quien te la mandó", code: "invited_only" }, 403);
+      t = { ...t, role: a.role };
+    }
+
+    // Compartir desde el editor: quien puede editar reparte ligas de edición o de sólo lectura; nunca más
+    // permiso ni más vigencia que la suya.
+    if (sub === "/share" && req.method === "POST") {
+      if (t.role === "view") return json({ error: "sólo lectura" }, 403);
+      const body = (await req.json().catch(() => ({}))) as { role?: string };
+      const role = body.role === "view" ? "view" : "edit";
+      // Una liga anónima sólo sirve si el acceso general la deja pasar: quien entró verificado lo abre al
+      // pedirla; una liga anónima no puede abrirlo (409 con el acceso actual).
+      const a = await accessOf(env, id, t, req);
+      if (!a) return json({ error: "no encontrado" }, 404);
+      let access = a.access;
+      if (accessFor(access, role) !== access) {
+        if (!a.canChange) return json({ error: "El acceso general no permite esa liga", access }, 409);
+        const r = await toDo(env, `/access?id=${id}`, t, req, { method: "POST", body: JSON.stringify({ access: role }) });
+        access = ((await r.json()) as { access: Access }).access;
+      }
+      const exp = Math.min(t.exp, Math.floor(Date.now() / 1000) + 30 * 86400);
+      const token = await signTicket(env.SECRET, { doc: id, role, exp });
+      return json({ url: `${url.origin}/d/${id}?t=${token}`, role, exp, access });
+    }
+
+    // Invitar por correo: la liga personal la arma y la manda EasyBits; aquí nunca se ve (por eso vale
+    // como prueba de quién escribió).
+    if (sub === "/invite" && req.method === "POST") {
+      if (t.role === "view") return json({ error: "sólo lectura" }, 403);
+      const body = (await req.json().catch(() => ({}))) as { email?: string; name?: string; from?: string };
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Escribe un correo válido" }, 400);
+      const target = env.INVITE_URL || (env.CALLBACK_URL ? new URL("/api/v2/live-docs/invite", env.CALLBACK_URL).href : "");
+      if (!target) return json({ error: "Las invitaciones por correo no están configuradas" }, 503);
+      // Quién invita: el del ticket si es personal o admin; en liga compartida, el nombre que puso (sin verificar).
+      const from = t.via === "personal" ? t.name || t.sub : t.role === "admin" ? t.sub : `${String(body.from || "Alguien").slice(0, 60)} (liga compartida)`;
+      const payload = JSON.stringify({ doc: id, email, name: String(body.name || "").trim().slice(0, 80), from, at: Date.now() });
+      const r = await fetch(target, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-eb-signature": await signBody(env.SECRET, payload) },
+        body: payload,
+      }).catch(() => null);
+      if (!r) return json({ error: "No se pudo contactar a EasyBits" }, 502);
+      const text = await r.text();
+      if (r.ok) {
+        const inv = JSON.parse(text) as { invited: string; name: string };
+        await toDo(env, `/invites?id=${id}`, t, req, { method: "POST", body: JSON.stringify({ email: inv.invited, name: inv.name, from }) });
+      }
+      return new Response(text, { status: r.status, headers: { "content-type": "application/json; charset=utf-8" } });
+    }
+
+    // Exportar (PDF, Word, Excel, CSV): lo convierte EasyBits, que lee el documento por su cuenta (aquí
+    // sólo se firma qué documento y qué formato). Cualquiera con acceso al documento puede descargarlo.
+    if (sub === "/export" && req.method === "GET") {
+      const format = url.searchParams.get("format") || "";
+      if (!["pdf", "docx", "xlsx", "csv"].includes(format)) return json({ error: "format: pdf | docx | xlsx | csv" }, 400);
+      const target = env.EXPORT_URL || (env.CALLBACK_URL ? new URL("/api/v2/live-docs/export", env.CALLBACK_URL).href : "");
+      if (!target) return json({ error: "Exportar no está configurado" }, 503);
+      const payload = JSON.stringify({ doc: id, format, at: Date.now() });
+      const r = await fetch(target, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-eb-signature": await signBody(env.SECRET, payload) },
+        body: payload,
+      }).catch(() => null);
+      if (!r) return json({ error: "No se pudo contactar a EasyBits" }, 502);
+      const headers = new Headers({ "cache-control": "no-store" });
+      for (const h of ["content-type", "content-disposition"]) { const v = r.headers.get(h); if (v) headers.set(h, v); }
+      return new Response(r.body, { status: r.status, headers });
+    }
+
+    // Invitados y su estado. POST lo usa EasyBits al invitar por API/MCP/CLI (ticket admin).
+    if (sub === "/invites") {
+      if (t.role === "view") return json({ error: "sólo lectura" }, 403);
+      if (req.method === "POST" && t.role !== "admin") return json({ error: "no autorizado" }, 403);
+      return toDo(env, `/invites?id=${id}`, t, req, req.method === "POST" ? { method: "POST", body: await req.text() } : {});
+    }
+
+    if (sub === "/authors" && req.method === "GET") return toDo(env, `/authors?id=${id}`, t, req);
+    if ((sub === "/history" || sub === "/compare" || sub === "/evidence") && req.method === "GET") {
+      // El historial lo ven quienes editan (el dueño incluido); una liga de sólo lectura no.
+      if (t.role === "view") return json({ error: "sólo lectura" }, 403);
+      return toDo(env, `${sub}?id=${id}&${url.searchParams.toString().replace(/(^|&)t=[^&]*/g, "")}`, t, req);
+    }
+
+    if (sub?.startsWith("/alarms")) {
+      const q = `/alarms?id=${id}${alarmId ? `&alarm=${alarmId}` : ""}`;
+      if (req.method === "GET") return toDo(env, q, t, req);
+      return toDo(env, q, t, req, { method: req.method, body: req.method === "POST" ? await req.text() : undefined });
+    }
+
+    if (req.method === "GET") return toDo(env, `/doc?id=${id}`, t, req);
+    if (req.method === "DELETE") return toDo(env, `/doc?id=${id}`, t, req, { method: "DELETE" });
+    if (req.method === "PATCH") return toDo(env, `/ops?id=${id}`, t, req, { method: "POST", body: await req.text() });
+    return json({ error: "método no soportado" }, 405);
+  },
+};

@@ -157,6 +157,21 @@ easybits inbox update builds --retention 30   # rename (--name) or keep events l
 easybits inbox rotate builds --yes        # new URL; the old one stops working (if it leaked)
 easybits inbox rm builds --yes
 
+# Live documents: edited by people and agents at once (live pointers with names), self-updating
+easybits live create --title Prices --md "- Bolillo \$3" --open   # prints the edit link (whoever opens it edits)
+easybits live ls
+easybits live get Prices --blocks         # markdown, or block ids with --blocks
+easybits live edit Prices --append "- Concha \$12"   # or --block <id> --md <text>, --title <t>
+easybits live share Prices --view --days 7   # read-only link (still live); default: edit, 30 days
+easybits live share Contract --to juan@example.com --name "Juan Pérez"   # personal invite by email: what Juan writes is recorded as his (verified)
+easybits live share Contract --access invited   # only invited people get in (closes anonymous links, even ones already shared)
+easybits live export Contract --format pdf   # also docx (Word), xlsx (Excel, one sheet per table), csv
+easybits live history Contract               # who changed what and when; --evidence = full hash-chained log (JSON)
+easybits live open Prices                 # opens it in the browser
+easybits live schedule Prices --block <id> --url https://open.er-api.com/v6/latest/USD --template "USD: {{rates.MXN}}" --every 60
+easybits live alarms Prices               # --rm <alarm-id> to delete one
+easybits live rm Prices --yes
+
 # Platform crons (platform admins only; key with the ADMIN scope)
 easybits crons ls --platform
 easybits crons runs backup-machines

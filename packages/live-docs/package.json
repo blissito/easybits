@@ -1,0 +1,69 @@
+{
+  "name": "@easybits.cloud/live-docs",
+  "version": "0.1.0",
+  "description": "Live documents: edited by people and agents at the same time (live pointers with names) and self-updating with alarms. A Workers/Durable Objects app plus a client and agent tools, framework-agnostic.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./cell": "./dist/cell/worker.js"
+  },
+  "files": [
+    "dist",
+    "wrangler.jsonc",
+    "README.md"
+  ],
+  "keywords": [
+    "live-docs",
+    "collaborative",
+    "durable-objects",
+    "workerd",
+    "ai-agents",
+    "mcp",
+    "easybits"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blissito/easybits",
+    "directory": "packages/live-docs"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "tsup && node build.mjs",
+    "dev": "node build.mjs && wrangler dev",
+    "typecheck": "tsc -p . && tsc -p cell && tsc -p cell/tsconfig.client.json",
+    "test": "node --test --experimental-strip-types test/*.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "@types/node": "^22.20.8",
+    "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.24.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.6.3",
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-collaboration-caret": "^3.35.2",
+    "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extension-unique-id": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/y-tiptap": "^3.3.2",
+    "drizzle-orm": "^0.45.4",
+    "lib0": "^0.2.121",
+    "y-protocols": "^1.0.7",
+    "y-websocket": "^3.1.0",
+    "yjs": "^13.6.33"
+  }
+}

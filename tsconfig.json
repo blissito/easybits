@@ -17,6 +17,11 @@
     // Paquetes con dependencias propias que la raíz no instala (se typechequean
     // en su carpeta): en un clon limpio o en CI fallan con "Cannot find module".
     "cli/**/*",
+    // La app de célula de live-docs usa tipos de Workers: se typechequea en su carpeta (`npm run typecheck`).
+    "packages/live-docs/cell/**/*",
+    "packages/live-docs/test/**/*",
+    "packages/live-docs/*.ts",
+    "packages/live-docs/dist/**/*",
     "packages/eve-sandbox/**/*",
     "packages/eve-world/**/*",
     "packages/email-generator/**/*"
