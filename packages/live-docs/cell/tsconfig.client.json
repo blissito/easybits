@@ -13,6 +13,7 @@
     "skipLibCheck": true
   },
   "files": [
-    "client.ts"
+    "client.ts",
+    "spell-ui.ts"
   ]
 }

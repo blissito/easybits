@@ -288,6 +288,13 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   @media (max-width:1100px) { .here > span { display:none; } }
   @media (max-width:900px) { .bar .hbtn > span { display:none; } }
   .agent-note { margin:10px 0 0; font-size:13px; line-height:1.5; color:#4c1d95; background:#fff; border:1px dashed #c4b5fd; border-radius:10px; padding:10px 12px; }
+  /* Ortografía: subrayado ondulado (rojo = ortografía, ámbar = gramática y estilo) y su tarjeta. */
+  .sp { text-decoration:underline wavy; text-decoration-skip-ink:none; text-underline-offset:3px; text-decoration-thickness:1.5px; cursor:pointer; }
+  .sp-err { text-decoration-color:#dc2626; } .sp-style { text-decoration-color:#d97706; }
+  .sp-card { position:absolute; z-index:60; max-width:300px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(15,23,42,.14); padding:10px 12px; font:13px/1.45 Inter, sans-serif; }
+  .sp-card p { margin:0 0 8px; color:#374151; } .sp-opts { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; } .sp-opts small { color:var(--muted); }
+  .sp-fix { border:0; background:#eef4ff; color:#1d4ed8; font:600 13px Inter, sans-serif; border-radius:8px; padding:5px 10px; cursor:pointer; } .sp-fix:hover { background:#dbe7ff; }
+  .sp-ign { border:0; background:none; padding:0; color:var(--muted); font:12.5px Inter, sans-serif; cursor:pointer; } .sp-ign:hover { color:#111827; }
 </style>
 </head>
 <body>
@@ -297,6 +304,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   <div class="grow"></div>
   <div class="here"><span>Aquí ahora:</span><div class="avatars" id="avatars"></div></div>
   <button class="hbtn" id="authorsBtn" title="Quién escribió: colorea el texto según su autor" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M14 20h6" class="hl"/></svg><span>Quién escribió</span></button>
+  <button class="hbtn" id="spellBtn" title="Ortografía: subraya faltas y sugiere cómo corregirlas" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M4 15l3.5-9 3.5 9M5.3 12h4.4"/><path d="M13 13.5l2.5 2.5L21 10.5"/></svg><span>Ortografía</span></button>
   <span class="exp-wrap"><button class="hbtn" id="exportBtn" title="Descargar el documento" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span>Exportar</span></button>
   <div class="acc-menu exp-menu" id="exportMenu" role="menu" hidden>
     <a class="acc-opt" data-format="pdf" role="menuitem"><span class="share-ic exp-pdf">PDF</span><span class="t"><b>PDF</b><small>Para imprimir o firmar</small></span></a>

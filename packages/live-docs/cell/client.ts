@@ -15,6 +15,7 @@ import ImageExt from "@tiptap/extension-image";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
+import { setupSpelling, Spelling } from "./spell-ui";
 import { AuthorHighlight, authorKey, fromB64, makeAttribution, YChange, YChangeBlocks, type Author } from "./authorship";
 
 type User = { name: string; color: string; sid: number; role?: string; avatar?: string; tz?: string };
@@ -277,6 +278,7 @@ async function main() {
       }),
       Collaboration.configure({ document: ydoc, field: "default", ySyncOptions: { permanentUserData: attribution.pud as any, colorMapping } }),
       AuthorHighlight(lookup),
+      Spelling,
       YChange,
       YChangeBlocks,
       CollaborationCaret.configure({
@@ -400,6 +402,8 @@ async function main() {
     return v;
   }
   authorsBtn.onclick = () => setHighlight(!highlight);
+  // Ortografía (LanguageTool de Ghosty Studio): sólo para quien puede editar.
+  if (canEdit) setupSpelling(editor, { doc: DOC, token: TOKEN, button: $("spellBtn"), toast });
   ydoc.on("update", () => highlight && refreshAuthors());
   // Al pasar sobre un texto resaltado: de quién es.
   const tip = $("whotip");

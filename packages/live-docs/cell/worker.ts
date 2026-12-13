@@ -30,6 +30,7 @@ import { cookie, finishGoogle, publicOrigin, SESSION_COOKIE, startGoogle, type G
 
 import { signBody, signTicket, ticketDoc, verifySession, verifyTicket, type Session, type Ticket } from "../src/ticket";
 import { handleAgentMcp } from "./mcp";
+import { textHash, toMatches } from "./spell";
 // 25 avatares de robot (una sola imagen 5×5 hecha con MAI Flash); cada agente nuevo toma uno al azar.
 import ROBOTS from "./robots.webp";
 import PEOPLE from "./people.webp";
@@ -46,6 +47,10 @@ export type Env = {
   LOCAL_STATE?: Namespace;
   SECRET: string;
   CALLBACK_URL?: string;
+  /** Ortografía: credencial de partner de Ghosty Studio (gpk_/gps_) y su host. */
+  GS_CHECK_KEY?: string;
+  GS_CHECK_SECRET?: string;
+  GS_URL?: string;
   /** Donde EasyBits recibe invitaciones firmadas. Default: el origen de CALLBACK_URL + /api/v2/live-docs/invite. */
   INVITE_URL?: string;
   EXPORT_URL?: string;
@@ -94,6 +99,15 @@ async function createDoc(env: Env, t: Ticket, src: Request, body: { id?: string;
     body: JSON.stringify({ id, title: body.title || "Sin título", blocks, markdown: String(body.markdown || ""), ...(isAccess(body.access) ? { access: body.access } : {}) }),
   });
   return { id, r };
+}
+
+/** Ortografía: caché por texto (dura lo que el isolate) y tope de revisiones por documento y minuto. */
+const checkCache = new Map<string, unknown>();
+const checkLog = new Map<string, number[]>();
+async function hmacHex(secret: string, data: string) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(data));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 const SESSION_TTL_LINK = 30 * 86400;
@@ -549,6 +563,41 @@ const app = {
     }
 
     if (sub === "/authors" && req.method === "GET") return toDo(env, `/authors?id=${id}`, t, req);
+
+    // Ortografía de UN bloque: el texto lo saca el documento (no lo manda el navegador) y lo revisa el
+    // LanguageTool de Ghosty Studio, firmado con la llave de partner de FancyFiles.
+    if (sub === "/check" && req.method === "POST") {
+      if (t.role === "view") return json({ error: "sólo lectura" }, 403);
+      if (!env.GS_CHECK_KEY || !env.GS_CHECK_SECRET) return json({ error: "ortografía no configurada" }, 503);
+      const now = Date.now();
+      const recent = (checkLog.get(id) ?? []).filter((x) => now - x < 60_000);
+      if (recent.length >= 120) return json({ error: "Demasiadas revisiones; espera un momento" }, 429);
+      checkLog.set(id, [...recent, now]);
+      const { block } = (await req.json().catch(() => ({}))) as { block?: string };
+      const r = await toDo(env, `/check-text?id=${id}&block=${encodeURIComponent(String(block || ""))}`, t, req);
+      if (!r.ok) return r;
+      const { text, heading } = (await r.json()) as { text: string; heading: boolean };
+      const hash = await textHash(text);
+      if (text.trim().length < 2) return json({ hash, matches: [] });
+      if (text.length > 8000) return json({ hash, matches: [], skipped: "largo" });
+      const key = `${heading ? "h" : "p"}:${hash}`;
+      let raw = checkCache.get(key);
+      if (!raw) {
+        const body = JSON.stringify({ text, language: "es" });
+        const ts = String(Math.floor(now / 1000));
+        const sig = await hmacHex(env.GS_CHECK_SECRET, `${ts}.${env.GS_CHECK_KEY}.${body}`);
+        const res = await fetch(new URL("/api/v2/check", env.GS_URL || "https://www.ghosty.studio").href, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-ghosty-key": env.GS_CHECK_KEY, "x-ghosty-ts": ts, "x-ghosty-sig": sig },
+          body,
+        }).catch(() => null);
+        if (!res?.ok) return json({ error: `ortografía no disponible (${res?.status ?? "red"})` }, 502);
+        raw = await res.json();
+        checkCache.set(key, raw);
+        if (checkCache.size > 500) checkCache.delete(checkCache.keys().next().value!);
+      }
+      return json({ hash, matches: toMatches(raw, { heading }) });
+    }
     if ((sub === "/history" || sub === "/compare" || sub === "/evidence") && req.method === "GET") {
       // El historial lo ven quienes editan (el dueño incluido); una liga de sólo lectura no.
       if (t.role === "view") return json({ error: "sólo lectura" }, 403);

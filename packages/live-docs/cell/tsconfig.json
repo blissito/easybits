@@ -19,6 +19,7 @@
     "../src/ticket.ts"
   ],
   "exclude": [
-    "client.ts"
+    "client.ts",
+    "spell-ui.ts"
   ]
 }

@@ -949,6 +949,13 @@ export class Docs extends DurableObject<Env> {
       return json({ items });
     }
 
+    // Texto plano de UN bloque, para revisar ortografía: el texto sale del documento, nunca del navegador.
+    if (url.pathname === "/check-text") {
+      if (role === "view") return json({ error: "sólo lectura" }, 403);
+      if (!this.head(id)) return json({ error: "not found" }, 404);
+      const found = findTextBlock(this.room(id).doc.getXmlFragment("default"), url.searchParams.get("block") || "");
+      return found ? json(found) : json({ error: "bloque no encontrado" }, 404);
+    }
     if (url.pathname === "/authors") {
       if (!this.head(id)) return json({ error: "not found" }, 404);
       const clients: Record<number, { name: string; via: Via; verified: boolean }> = {};
@@ -1081,3 +1088,20 @@ export function renderTemplate(text: string, template?: string): string {
 }
 
 export { FIELD };
+
+/** Un párrafo o título (en cualquier nivel: listas, citas, tablas) por su id, con su texto plano. */
+function findTextBlock(root: Y.XmlFragment | Y.XmlElement, id: string): { text: string; heading: boolean } | null {
+  if (!id) return null;
+  for (const child of root.toArray()) {
+    if (!(child instanceof Y.XmlElement)) continue;
+    if (child.getAttribute("id") === id && (child.nodeName === "paragraph" || child.nodeName === "heading")) {
+      let text = "";
+      for (const t of child.toArray())
+        if (t instanceof Y.XmlText) for (const d of t.toDelta() as { insert: unknown }[]) if (typeof d.insert === "string") text += d.insert;
+      return { text, heading: child.nodeName === "heading" };
+    }
+    const deep = findTextBlock(child, id);
+    if (deep) return deep;
+  }
+  return null;
+}
