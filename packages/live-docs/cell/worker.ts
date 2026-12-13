@@ -515,7 +515,7 @@ const app = {
       }
       if (req.method === "POST") {
         const body = (await req.json().catch(() => ({}))) as { name?: string };
-        const name = String(body.name || "").trim().slice(0, 60) || "Agente";
+        const name = String(body.name || "").trim().slice(0, 60) || `Agente de ${String(t.name || t.sub || "").split(/[\s@]/)[0] || "alguien"}`.slice(0, 60);
         const jti = newId();
         // El 7 (corazón) no se reparte: a bliss no le gustó.
         const r24 = Math.floor(Math.random() * 24);
