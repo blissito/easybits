@@ -758,7 +758,7 @@ async function main() {
   let lastMove = 0;
   sheet.addEventListener("mousemove", (e) => {
     const now = Date.now();
-    if (now - lastMove < 40) return;
+    if (now - lastMove < 25) return;
     lastMove = now;
     const r = $("editor").getBoundingClientRect();
     provider.awareness.setLocalStateField("pointer", { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) });

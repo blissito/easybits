@@ -117,7 +117,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   @keyframes ping { 50% { transform:scale(1.05); } }
   .remote-sel { border-radius:2px; }
   /* Puntero de otra persona: flecha de su color y, pegada a la punta, su chip con el nombre siempre visible. */
-  .pointer { position:absolute; top:0; left:0; z-index:30; pointer-events:none; transition:transform .12s linear; will-change:transform; }
+  .pointer { position:absolute; top:0; left:0; z-index:30; pointer-events:none; transition:transform 60ms linear; will-change:transform; }
   .pointer::before { content:""; position:absolute; left:-1px; top:-1px; width:16px; height:18px; background:var(--c);
     clip-path:polygon(0 0, 100% 62%, 52% 66%, 30% 100%); filter:drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
   .pointer > .chip { position:absolute; left:12px; top:14px; }
