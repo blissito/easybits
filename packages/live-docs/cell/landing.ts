@@ -74,7 +74,9 @@ const T = {
 };
 
 // Marca generada con MAI Flash (hoja con cursor de texto y punto de firma) sobre el bermellón de la casa.
-const LOGO = "https://easybits-public.t3.storage.dev/699f35cbc8ad86037eda62b1/fancyfiles-logo-c.png";
+// Logo: dos F escalonadas (dos personas escribiendo juntas); la mandarina «mordida» por la esquina de la tinta.
+const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 64 64"><g fill="#FF8A00"><rect width="26" height="9"/><rect width="8" height="34"/><path d="M0 14H26A10 10 0 0 0 16 24H0z"/></g><g fill="#16130F"><rect x="26" y="14" width="16" height="9"/><rect x="16" y="23" width="10" height="25"/><rect x="16" y="29" width="23" height="7"/></g></svg>`;
+const ICON = `data:image/svg+xml,${encodeURIComponent(MARK.replace("-8 -8 64 64", "-4 -4 56 56"))}`;
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>';
@@ -96,15 +98,14 @@ export function landingHtml(): string {
 <title>${t.title}</title>
 <meta name="description" content="${t.desc}">
 <meta name="theme-color" content="#faf8f4">
-<link rel="icon" type="image/png" href="${LOGO}">
-<link rel="apple-touch-icon" href="${LOGO}">
+<link rel="icon" type="image/svg+xml" href="${ICON}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
     /* Paleta FancyFiles: bermellón de sello sobre papel cálido y tinta. El agente escribe en el color de la marca. */
     --bg:#faf8f4; --card:#fff; --ink:#16130f; --soft:#4a443c; --muted:#857d72; --line:#eae6df;
-    --accent:#f9502f; --juan:#2563eb; --maria:#0d9488; --bot:#f9502f; --ok:#16a34a;
+    --accent:#ff8a00; --juan:#2563eb; --maria:#0d9488; --bot:#ff8a00; --ok:#16a34a;
     /* Unidad de escala: el menor entre ancho y alto, para que todo quepa en una pantalla. */
     --u:min(1vw, 1.62vh);
   }
@@ -121,7 +122,7 @@ export function landingHtml(): string {
 
   nav { height:clamp(52px, calc(var(--u) * 5.4), 84px); display:flex; align-items:center; justify-content:space-between; }
   .logo { display:flex; align-items:center; gap:.55em; font-weight:600; font-size:clamp(16px, calc(var(--u) * 1.3), 21px); letter-spacing:-.02em; }
-  .logo img { width:1.7em; height:1.7em; border-radius:.48em; background:var(--accent); display:block; }
+  .logo svg { width:1.9em; height:1.9em; display:block; }
   .ghost { font-size:clamp(13px, calc(var(--u) * 1), 15.5px); font-weight:500; color:var(--soft); border:1px solid var(--line); background:var(--card); border-radius:999px; padding:.6em 1.15em; transition:border-color .2s, color .2s; }
   .navr { display:flex; align-items:center; gap:.7em; font-size:clamp(13px, calc(var(--u) * 1), 15.5px); }
   .navr .ghost { font-size:1em; white-space:nowrap; }
@@ -139,10 +140,10 @@ export function landingHtml(): string {
   .copy { min-width:0; }
   .eyebrow { display:inline-flex; align-items:center; gap:.6em; font-size:clamp(12px, calc(var(--u) * .95), 15px); font-weight:500; color:var(--soft); border:1px solid var(--line); background:var(--card); border-radius:999px; padding:.4em .95em .4em .75em; }
   .dot { width:.5em; height:.5em; border-radius:50%; background:var(--accent); animation:pulse 2.4s ease-out 40; }
-  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(249,80,47,.4); } 70%, 100% { box-shadow:0 0 0 .55em rgba(249,80,47,0); } }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(255,138,0,.4); } 70%, 100% { box-shadow:0 0 0 .55em rgba(255,138,0,0); } }
   h1 { margin:.42em 0 .36em; font-size:clamp(32px, calc(var(--u) * 5.4), 86px); line-height:.98; letter-spacing:-.045em; font-weight:600; }
   h1 .b { display:block; color:#b0a89c; text-wrap:balance; }
-  ::selection { background:rgba(249,80,47,.2); }
+  ::selection { background:rgba(255,138,0,.2); }
   .lead { margin:0; max-width:27em; font-size:clamp(14px, calc(var(--u) * 1.36), 22px); line-height:1.45; color:var(--soft); text-wrap:pretty; }
   .cta { display:inline-flex; align-items:center; gap:.6em; margin-top:1.7em; font-size:clamp(14.5px, calc(var(--u) * 1.18), 18.5px); font-weight:500; color:#fff; background:var(--ink); border-radius:999px; padding:.85em 1.25em .85em 1.5em; box-shadow:0 1px 2px rgba(22,19,15,.2), 0 .6em 1.6em -.6em rgba(22,19,15,.45); transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s; }
   .cta svg { width:1.1em; height:1.1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform .2s cubic-bezier(.2,.7,.2,1); }
@@ -178,7 +179,7 @@ export function landingHtml(): string {
   .ch { border-radius:.18em; padding:.14em 0; }
   .ch.juan { color:#1e3a8a; background:rgba(37,99,235,.1); }
   .ch.maria { color:#0b5d57; background:rgba(13,148,136,.11); }
-  .ch.bot { color:#a02a10; background:rgba(249,80,47,.11); }
+  .ch.bot { color:#9a4a00; background:rgba(255,138,0,.11); }
   /* Cursor con nombre: ancho cero para que no empuje el texto. */
   .cur { position:relative; display:inline-block; width:0; height:1.25em; vertical-align:-.26em; }
   .cur:before { content:""; position:absolute; left:0; top:0; bottom:0; width:.13em; border-radius:1px; background:var(--c); }
@@ -241,7 +242,7 @@ export function landingHtml(): string {
 </head>
 <body>
 <nav>
-  <a class="logo" href="/" aria-label="FancyFiles"><img src="${LOGO}" alt="" width="64" height="64">FancyFiles</a>
+  <a class="logo" href="/" aria-label="FancyFiles">${MARK}FancyFiles</a>
   <div class="navr">
     <div class="lang" role="group" aria-label="Idioma / Language"><button type="button" data-lang="es" aria-pressed="true">ES</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
     <!-- Entrar con Google: por ahora pasa por el login de Google de EasyBits (las cuentas viven allá). -->
