@@ -34,6 +34,11 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
   const ref = url.searchParams.get("ref");
 
   let cookie = { next: "" } as any;
+  // Arrancar el login con Google por GET (ligas desde otros sitios, p. ej. fancyfiles.app): un POST de
+  // otro dominio lo rechaza la protección CSRF. Iniciar OAuth no cambia nada, así que GET es seguro.
+  if (auth === "google" && !code && url.searchParams.get("start") === "1") {
+    throw redirect(getGoogleURL());
+  }
   if (next || ref) {
     // saving next and/or ref
     cookie = await setRedirectCookie(request, next || "");

@@ -75,6 +75,7 @@ const T = {
 
 // Marca generada con MAI Flash (hoja con cursor de texto y punto de firma) sobre el bermellón de la casa.
 // Logo: dos F escalonadas (dos personas escribiendo juntas); la mandarina «mordida» por la esquina de la tinta.
+const GOOGLE = "https://www.easybits.cloud/login?auth=google&start=1";
 const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 64 64"><g fill="#FF8A00"><rect width="26" height="9"/><rect width="8" height="34"/><path d="M0 14H26A10 10 0 0 0 16 24H0z"/></g><g fill="#16130F"><rect x="26" y="14" width="16" height="9"/><rect x="16" y="23" width="10" height="25"/><rect x="16" y="29" width="23" height="7"/></g></svg>`;
 const ICON = `data:image/svg+xml,${encodeURIComponent(MARK.replace("-8 -8 64 64", "-4 -4 56 56"))}`;
 
@@ -246,8 +247,7 @@ export function landingHtml(): string {
   <div class="navr">
     <div class="lang" role="group" aria-label="Idioma / Language"><button type="button" data-lang="es" aria-pressed="true">ES</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
     <!-- Entrar con Google: por ahora pasa por el login de Google de EasyBits (las cuentas viven allá). -->
-    <form id="glogin" method="post" action="https://www.easybits.cloud/login"><input type="hidden" name="auth" value="google"></form>
-    <button class="ghost gbtn" type="submit" form="glogin"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.4V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg><span data-t="signin">${t.signin}</span></button>
+    <a class="ghost gbtn" href="${GOOGLE}"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.4V7H2.1a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg><span data-t="signin">${t.signin}</span></a>
   </div>
 </nav>
 
@@ -256,7 +256,7 @@ export function landingHtml(): string {
     <div class="eyebrow rise"><i class="dot"></i><span data-t="eyebrow">${t.eyebrow}</span></div>
     <h1 class="rise" style="--d:.06s"><span data-t="h1a">${t.h1a}</span> <span class="b" data-t="h1b">${t.h1b}</span></h1>
     <p class="lead rise" style="--d:.12s" data-t="lead">${t.lead}</p>
-    <button class="cta rise" style="--d:.18s" type="submit" form="glogin"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <a class="cta rise" style="--d:.18s" href="${GOOGLE}"><span data-t="cta">${t.cta}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
     <p class="price rise" style="--d:.24s"><span><b data-t="p1a">${t.p1a}</b> <span data-t="p1b">${t.p1b}</span></span><span class="sep">·</span><span data-t="p2">${t.p2}</span><span class="sep">·</span><span data-t="p3">${t.p3}</span></p>
   </div>
 
