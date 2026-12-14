@@ -11,7 +11,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title || "Documento"} · FancyFiles</title>
-<link rel="icon" href="https://www.easybits.cloud/logo-purple.svg">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(MARK.replace("-8 -8 64 64", "-4 -4 56 56"))}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
