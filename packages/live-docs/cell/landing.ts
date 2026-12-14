@@ -29,6 +29,7 @@ const T = {
     empty: "Todavía no tienes documentos.",
     del: "Borrar",
     confirmDel: "¿Borrar este documento y sus imágenes? No se puede deshacer.",
+    delBody: "Se borran también sus imágenes y su historial. No se puede deshacer.",
     eb: "Entrar con EasyBits",
     eyebrow: "Documentos en vivo",
     h1a: "Escriban juntos.",
@@ -62,6 +63,7 @@ const T = {
     empty: "No documents yet.",
     del: "Delete",
     confirmDel: "Delete this document and its images? This cannot be undone.",
+    delBody: "Its images and history are deleted too. This cannot be undone.",
     eb: "Sign in with EasyBits",
     eyebrow: "Live documents",
     h1a: "Write together.",
@@ -448,7 +450,7 @@ export function docsHtml(
     ? ""
     : pro
       ? `<a class="plan pro" href="/plan">Pro</a>`
-      : `<a class="plan" href="/plan">Gratis · ${left === 0 ? "sin documentos libres" : `${left} de ${FREE_DOCS} libres`} <b>Pasar a Pro</b></a>`;
+      : `<a class="plan" href="/plan" data-left="${left}">Gratis · <span class="left">${left === 0 ? "sin documentos libres" : `${left} de ${FREE_DOCS} libres`}</span> <b>Pasar a Pro</b></a>`;
   const t = T.es;
   const fmt = (ms: number) => new Date(ms).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
   // Cada documento es una carpeta de vidrio (receta glass-folder de ~/fixter2025, en ámbar): la tapa se abre
@@ -467,7 +469,7 @@ export function docsHtml(
   const list = items.length || slots
     ? `<div class="grid">${items
         .map(
-          (d) => `<div class="item"><a class="card" href="${escHtml(d.url)}">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a><form method="post" action="/docs/delete" class="del" onsubmit="return confirm(this.dataset.q)" data-q="${t.confirmDel}"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit" title="${t.del}" aria-label="${t.del}">×</button></form></div>`,
+          (d) => `<div class="item"><a class="card" href="${escHtml(d.url)}">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a><form method="post" action="/docs/delete" class="del" data-title="${escHtml(d.title)}"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit" title="${t.del}" aria-label="${t.del}">×</button></form></div>`,
         )
         .join("")}${slotHtml}</div>${sharedHtml}`
     : `<p class="none" data-t="empty">${t.empty}</p>${sharedHtml}`;
@@ -512,26 +514,50 @@ export function docsHtml(
   .plate { position:absolute; inset:0; width:100%; height:100%; } .plate path { fill:#e2951b; transition:fill .4s; }
   /* Lugar libre: la MISMA carpeta de vidrio (misma tapa y misma animación), en gris cálido y con una hoja en
      nada adentro (está vacía); al pasar el cursor se pinta de ámbar y la tapa se abre como en las demás. */
+  /* Antes de que Motion entre, las tarjetas esperan ocultas (si Motion no carga, aparecen solas en 1.5 s). */
+  html.pre .grid > * { opacity:0; }
+  .spark { position:fixed; width:9px; height:9px; border-radius:50%; pointer-events:none; z-index:80; }
+  .slot.filling .plate path { fill:#e2951b; } .drop-sheet { position:absolute; left:22%; right:22%; top:4%; height:46%; border-radius:6px; background:#fff; border:1px solid #eadfcf; box-shadow:0 4px 10px rgba(0,0,0,.08); z-index:0; }
   .slot { margin:0; } .slot .card { width:100%; font:inherit; color:inherit; background:none; cursor:pointer; border:1.5px dashed #e3dccf; }
   .slot .plate path { fill:#e6ddcd; } .slot .card:hover .plate path { fill:#e2951b; }
   .slot .flap { background:rgba(236,226,208,.55); } .slot .card:hover .flap { background:rgba(245,166,35,.16); }
   .slot .ttl, .slot .when { color:var(--muted); } .slot .card:hover .ttl { color:var(--ink); }
   /* Modal «Pasar a Pro» (dialog nativo: foco atrapado, Esc cierra); en celular sube como hoja desde abajo. */
   .head { flex-wrap:wrap; } .head-r { flex-wrap:wrap; }
-  dialog.pro { border:0; padding:0; border-radius:20px; width:min(460px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); background:#fff; box-shadow:0 24px 60px rgba(22,19,15,.22); overflow:auto; }
-  /* Fondo de vidrio: blur que entra y sale suave (no de golpe). */
-  dialog.pro::backdrop { background:rgba(250,248,244,.42); backdrop-filter:blur(14px) saturate(1.15); -webkit-backdrop-filter:blur(14px) saturate(1.15); animation:glassIn .35s ease-out both; }
+  /* Vidrio estilo iOS (receta glass-pill de motion-lab, sin la refracción url() que sólo existe en Chromium):
+     el PANEL es el vidrio (translúcido, desenfoca y satura lo de atrás, borde especular) y el fondo apenas se
+     atenúa para que se vea a través. Un brillo lo cruza una vez al abrir. */
+  dialog.pro { border:1px solid rgba(255,255,255,.55); padding:0; border-radius:24px; width:min(460px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; color:var(--ink);
+    background:rgba(255,253,249,.58); backdrop-filter:blur(26px) saturate(1.8); -webkit-backdrop-filter:blur(26px) saturate(1.8);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.35), inset 0 -24px 40px -24px rgba(255,255,255,.35), 0 30px 70px rgba(22,19,15,.18), 0 2px 8px rgba(22,19,15,.06); }
+  dialog.pro::after { content:""; position:absolute; top:-40%; left:0; width:38%; height:180%; pointer-events:none; mix-blend-mode:screen;
+    background:linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.55) 50%, rgba(255,255,255,0)); transform:translateX(-170%) rotate(12deg); }
+  dialog.pro[open]:not(.closing)::after { animation:sheen 1.1s .18s cubic-bezier(.65,0,.35,1) both; } @keyframes sheen { to { transform:translateX(330%) rotate(12deg); } }
+  dialog.pro::backdrop { background:rgba(22,19,15,.10); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); animation:glassIn .35s ease-out both; }
   dialog.pro.closing::backdrop { animation:glassOut .22s ease-in both; }
-  @keyframes glassIn { from { background:rgba(250,248,244,0); backdrop-filter:blur(0) saturate(1); -webkit-backdrop-filter:blur(0) saturate(1); } }
-  @keyframes glassOut { to { background:rgba(250,248,244,0); backdrop-filter:blur(0) saturate(1); -webkit-backdrop-filter:blur(0) saturate(1); } }
-  dialog.pro.closing { animation:popOut .2s ease-in both; } @keyframes popOut { to { opacity:0; transform:translateY(10px) scale(.98); } }
-  dialog.pro iframe { display:block; width:100%; height:560px; border:0; }
-  dialog.pro .close { position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:50%; border:0; background:#f1efe9; color:var(--soft); font:20px/1 Geist, sans-serif; cursor:pointer; z-index:1; }
-  dialog.pro .close:hover { background:#e7e3da; color:var(--ink); }
+  @keyframes glassIn { from { background:rgba(22,19,15,0); backdrop-filter:blur(0); -webkit-backdrop-filter:blur(0); } }
+  @keyframes glassOut { to { background:rgba(22,19,15,0); backdrop-filter:blur(0); -webkit-backdrop-filter:blur(0); } }
+  dialog.pro .close { position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:50%; border:1px solid rgba(255,255,255,.6); background:rgba(255,255,255,.45); color:var(--soft); font:20px/1 Geist, sans-serif; cursor:pointer; z-index:1;
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); box-shadow:inset 0 1px 0 rgba(255,255,255,.8); }
+  dialog.pro .close:hover { background:rgba(255,255,255,.75); color:var(--ink); }
+  dialog.pro .up-badge { background:rgba(255,255,255,.55); box-shadow:inset 0 0 0 1px rgba(255,255,255,.7); }
+  dialog.pro .up-qty input, dialog.pro .ask-in .no { background:rgba(255,255,255,.6); border-color:rgba(255,255,255,.8); }
   dialog.pro[open]:not(.closing) { animation:pop .32s cubic-bezier(.16,1,.3,1); } @keyframes pop { from { opacity:0; transform:translateY(14px) scale(.97); } }
+  dialog.pro.closing { animation:popOut .2s ease-in both; } @keyframes popOut { to { opacity:0; transform:translateY(10px) scale(.98); } }
+  dialog.pro > .up { padding:32px; }
   @media (prefers-reduced-motion: reduce) { dialog.pro, dialog.pro::backdrop { animation:none !important; } }
+  /* Confirmar borrado (port del ConfirmDialog de Ghosty Studio): explica qué se pierde; Cancelar tiene el foco. */
+  dialog.pro.ask { width:min(420px, calc(100vw - 32px)); } .ask-in { padding:26px 24px 22px; text-align:left; }
+  .ask-in .ic { display:flex; justify-content:center; margin-bottom:14px; } .ask-in .ic svg { width:64px; height:56px; }
+  .ask-in h2 { font-size:18px; margin:0; letter-spacing:-.01em; } .ask-in p { margin:.5em 0 0; color:var(--soft); font-size:14px; }
+  .ask-in .btns { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+  .ask-in .btns button { min-height:44px; border-radius:999px; padding:0 20px; font:600 14px Geist, sans-serif; cursor:pointer; }
+  .ask-in .no { border:1px solid var(--line); background:#fff; color:var(--ink); } .ask-in .no:hover { background:#f6f4ef; }
+  .ask-in .yes { border:0; background:#b42318; color:#fff; } .ask-in .yes:hover { background:#912018; } .ask-in .yes[disabled] { opacity:.7; cursor:progress; }
+  @media (max-width:640px) { .ask-in .btns { flex-direction:column-reverse; } .ask-in .btns button { width:100%; } }
   @media (max-width:640px) {
     dialog.pro { width:100vw; max-width:100vw; margin:auto 0 0; border-radius:20px 20px 0 0; max-height:92dvh; padding-bottom:env(safe-area-inset-bottom); }
+    dialog.pro > .up { padding:28px 22px 24px; } dialog.pro.ask { width:100vw; }
     dialog.pro[open]:not(.closing) { animation:up .36s cubic-bezier(.16,1,.3,1); } @keyframes up { from { transform:translateY(100%); } }
     dialog.pro.closing { animation:down .24s ease-in both; } @keyframes down { to { transform:translateY(100%); } }
   }
@@ -565,38 +591,203 @@ export function docsHtml(
   if (lang !== "es") { document.documentElement.lang = "en"; [].forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = T.en[el.getAttribute("data-t")]; }); }
 })();
 </script>
-<dialog class="pro" id="proDlg" aria-label="Pasar a Pro"><button class="close" type="button" aria-label="Cerrar">×</button><iframe title="Pasar a Pro" data-src="/plan?embed=1"></iframe></dialog>
+${plan && !pro ? `<dialog class="pro ask" id="askDlg" role="alertdialog" aria-labelledby="askT"><div class="ask-in">
+  <div class="ic" aria-hidden="true"><svg viewBox="0 0 180 156"><path d="M8 26 Q8 16 18 16 H66 Q72 16 75 20 L84 30 H162 Q172 30 172 40 V148 H8 Z" fill="#f3d9d6"/><path d="M62 70 L118 126 M118 70 L62 126" stroke="#b42318" stroke-width="12" stroke-linecap="round"/></svg></div>
+  <h2 id="askT"></h2><p>${t.delBody}</p>
+  <div class="btns"><button type="button" class="no">Cancelar</button><button type="button" class="yes">Borrar</button></div>
+</div></dialog>
+<dialog class="pro" id="proDlg" aria-label="Pasar a Pro"><button class="close" type="button" aria-label="Cerrar">×</button>${upgradeCard(plan)}</dialog>${UPGRADE_ASSETS}` : ""}
 <script>
 // «Pasar a Pro» abre el modal en vez de cambiar de página (sin JS, la liga sigue llevando a /plan).
 (function () {
-  var d = document.getElementById("proDlg"), f = d.querySelector("iframe");
+  // Cerrar cualquier modal con su animación de salida.
+  function shutDlg(x, after) {
+    if (x.classList.contains("closing")) return;
+    var done = function () { x.classList.remove("closing"); x.close(); if (after) after(); };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+    x.classList.add("closing"); setTimeout(done, 240);
+  }
+  // Borrar: el ConfirmDialog de Ghosty Studio en vez del confirm() del navegador.
+  var ask = document.getElementById("askDlg"), pending = null;
+  document.querySelectorAll("form.del").forEach(function (f) {
+    f.addEventListener("submit", function (e) {
+      if (f.dataset.ok) return;
+      e.preventDefault(); pending = f;
+      document.getElementById("askT").textContent = "¿Borrar «" + f.dataset.title + "»?";
+      var y = ask.querySelector(".yes"); y.disabled = false; y.textContent = "Borrar";
+      ask.showModal(); ask.querySelector(".no").focus();
+    });
+  });
+  ask.querySelector(".no").addEventListener("click", function () { shutDlg(ask); });
+  ask.addEventListener("click", function (e) { if (e.target === ask) shutDlg(ask); });
+  ask.addEventListener("cancel", function (e) { e.preventDefault(); shutDlg(ask); });
+  ask.querySelector(".yes").addEventListener("click", function () {
+    if (!pending) return;
+    this.disabled = true; this.textContent = "Borrando…";
+    var f = pending;
+    // Con Motion: borra sin recargar y anima (ver el módulo de abajo); sin él, el envío normal.
+    if (window.ffDelete) window.ffDelete(f, function () { shutDlg(ask); });
+    else { f.dataset.ok = "1"; f.requestSubmit(); }
+  });
+  var d = document.getElementById("proDlg");
+  if (!d) return; // Pro: la pastilla lleva a /plan (administrar)
   document.querySelectorAll('a[href="/plan"]').forEach(function (a) {
     a.addEventListener("click", function (e) {
       if (e.metaKey || e.ctrlKey || e.shiftKey || !d.showModal) return;
       e.preventDefault();
-      if (!f.src) f.src = f.dataset.src;
       d.showModal();
     });
   });
   // Cerrar con animación (✕, clic fuera o Esc): primero sale y luego se cierra.
-  function shut() {
-    if (d.classList.contains("closing")) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return d.close();
-    d.classList.add("closing");
-    setTimeout(function () { d.classList.remove("closing"); d.close(); }, 240);
-  }
+  function shut() { shutDlg(d); }
   d.querySelector(".close").addEventListener("click", shut);
   d.addEventListener("click", function (e) { if (e.target === d) shut(); });
   d.addEventListener("cancel", function (e) { e.preventDefault(); shut(); });
-  addEventListener("message", function (e) { if (e.origin === location.origin && e.data && e.data.ffPlanHeight) f.style.height = e.data.ffPlanHeight + "px"; });
 })();
+</script>
+<template id="slotTpl"><form method="post" action="/new" class="item slot"><button class="card" type="submit">${folder(false)}<span class="ttl">${t.newdoc}</span><span class="when">Libre</span></button></form></template>
+<script>
+document.documentElement.classList.add("pre");
+setTimeout(function () { document.documentElement.classList.remove("pre"); }, 1500);
+</script>
+<script type="module">
+// Animaciones de la lista con Motion (motion.dev, la misma familia que el logo de EasyBits): entrada en
+// cascada, borrar con «puf» + reacomodo con resorte (FLIP) y crear con una hoja que cae en la carpeta.
+import { animate, stagger } from "https://cdn.jsdelivr.net/npm/motion@12/+esm";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const html = document.documentElement;
+const pro = ${pro ? "true" : "false"}, MAX_FREE = ${FREE_DOCS};
+const all = () => [...document.querySelectorAll(".grid > *")];
+if (!reduce) {
+  const els = all();
+  els.forEach((e) => (e.style.opacity = "0"));
+  html.classList.remove("pre");
+  animate(els, { opacity: [0, 1], y: [34, 0], scale: [0.82, 1], rotate: [-4, 0] }, { delay: stagger(0.07, { startDelay: 0.05 }), type: "spring", bounce: 0.45, duration: 0.8 });
+} else html.classList.remove("pre");
+
+/** Chispas ámbar que salen de un punto (fuegos de confeti, una sola vez). */
+function sparks(el, n = 14, colors = ["#f5a623", "#e2951b", "#fbbf24", "#fde68a", "#b45309"]) {
+  const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("i");
+    s.className = "spark";
+    s.style.left = cx + "px"; s.style.top = cy + "px"; s.style.background = colors[i % colors.length];
+    document.body.append(s);
+    const a = (Math.PI * 2 * i) / n + Math.random() * 0.4, d = 60 + Math.random() * 70;
+    animate(s, { x: [0, Math.cos(a) * d], y: [0, Math.sin(a) * d - 20], scale: [1.2, 0], opacity: [1, 0] }, { duration: 0.7 + Math.random() * 0.3, ease: [0.16, 1, 0.3, 1] }).finished.then(() => s.remove());
+  }
+}
+/** Mueve las tarjetas de su posición vieja a la nueva con resorte (FLIP). */
+function flip(before) {
+  for (const [e, a] of before) {
+    if (!e.isConnected) continue;
+    const b = e.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+    if (dx || dy) animate(e, { x: [dx, 0], y: [dy, 0] }, { type: "spring", bounce: 0.35, duration: 0.7 });
+  }
+}
+
+window.ffDelete = async (form, closeAsk) => {
+  const item = form.closest(".item"), grid = item.parentElement;
+  const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { accept: "application/json" } }).catch(() => null);
+  const ok = res && res.ok && (await res.json().catch(() => null))?.ok;
+  if (!ok) { form.dataset.ok = "1"; form.requestSubmit(); return; } // que el servidor muestre el error
+  closeAsk();
+  if (reduce) return location.reload();
+  await new Promise((r) => setTimeout(r, 200));
+  const folder = item.querySelector(".folder");
+  // tiembla, se encoge con giro y se deshace en chispas
+  await animate(folder, { rotate: [0, -10, 9, -7, 5, -2, 0], x: [0, -3, 3, -2, 2, 0] }, { duration: 0.45 }).finished;
+  sparks(folder, 16, ["#d9cfbf", "#e2951b", "#b42318", "#f5a623", "#c7bba6"]);
+  await animate(item, { scale: [1, 1.08, 0], rotate: [0, 0, 18], opacity: [1, 1, 0], filter: ["blur(0px)", "blur(0px)", "blur(8px)"] }, { duration: 0.42, ease: "easeIn" }).finished;
+  const rest = [...grid.children].filter((e) => e !== item);
+  const before = new Map(rest.map((e) => [e, e.getBoundingClientRect()]));
+  item.remove();
+  // el lugar que se liberó aparece como carpeta vacía (plan gratis)
+  const slots = grid.querySelectorAll(".slot").length;
+  let fresh = null;
+  if (!pro && slots < MAX_FREE) {
+    fresh = document.getElementById("slotTpl").content.firstElementChild.cloneNode(true);
+    grid.append(fresh); wireSlot(fresh);
+  }
+  flip(before);
+  if (fresh) {
+    animate(fresh, { scale: [0, 1.12, 0.96, 1], opacity: [0, 1, 1, 1], rotate: [-12, 4, 0, 0] }, { duration: 0.75, delay: 0.15, ease: [0.34, 1.56, 0.64, 1] });
+    setTimeout(() => sparks(fresh.querySelector(".folder"), 10), 380);
+  }
+  const pill = document.querySelector(".plan[data-left]");
+  if (pill) {
+    const left = Math.min(MAX_FREE, Number(pill.dataset.left) + 1);
+    pill.dataset.left = left;
+    pill.querySelector(".left").textContent = left + " de " + MAX_FREE + " libres";
+    animate(pill, { scale: [1, 1.08, 1] }, { duration: 0.4 });
+  }
+};
+
+function wireSlot(f) {
+  f.addEventListener("submit", async (e) => {
+    if (reduce || f.dataset.go) return;
+    e.preventDefault(); f.dataset.go = "1";
+    const folder = f.querySelector(".folder"), card = f.querySelector(".card");
+    card.style.pointerEvents = "none";
+    const sheet = document.createElement("span");
+    sheet.className = "drop-sheet";
+    folder.insertBefore(sheet, folder.querySelector(".stage"));
+    f.classList.add("filling");
+    f.querySelector(".ttl").textContent = "Creando…";
+    // la hoja cae dentro, la carpeta rebota y suelta chispas
+    await animate(sheet, { y: [-90, 8, 0], opacity: [0, 1, 1], rotate: [-10, 2, 0] }, { duration: 0.5, ease: [0.34, 1.4, 0.64, 1] }).finished;
+    animate(folder, { scale: [1, 1.16, 0.94, 1], y: [0, -6, 0, 0] }, { duration: 0.5 });
+    sparks(folder, 18);
+    setTimeout(() => f.requestSubmit(), 420);
+  });
+}
+document.querySelectorAll(".slot").forEach(wireSlot);
 </script>
 </body>
 </html>`;
 }
 
 /** Página del plan: gratis (cuántos documentos quedan) o Pro, con su botón para pagar o administrar el pago. */
-export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit: boolean, extra: { members?: { email: string }[]; notice?: string; embed?: boolean } = {}): string {
+/**
+ * La tarjeta «Pásate a Pro» (plan gratis): la usan /plan y el modal de /docs, en el mismo DOM (sin iframe).
+ * Estilos con prefijo `up-` para no chocar con los de cada página.
+ */
+export function upgradeCard(plan: Plan): string {
+  return `<div class="up"><span class="up-badge">Tu plan hoy: Gratis</span><h1 class="up-h">Pásate a FancyFiles Pro</h1>
+  <p class="up-big"><b>$${PRICE_MXN} MXN</b> por persona al mes</p>
+  <ul class="up-list"><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Pagas por tu equipo y lo invitas desde aquí</li><li>Tus clientes e invitados entran gratis</li><li>Cancelas cuando quieras</li></ul>
+  <p class="up-muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${plan.status === "canceled" ? " Tu plan Pro anterior está cancelado." : ""}</p>
+  <form method="post" action="/billing/checkout" class="up-form">
+    <div class="up-qty"><label>¿Cuántas personas? <input type="number" name="seats" min="1" max="${MAX_SEATS}" value="1"></label><span class="up-total">$${PRICE_MXN} MXN al mes</span></div>
+    <button class="up-cta">Pasar a Pro</button>
+  </form></div>`;
+}
+/** Estilos y comportamiento de la tarjeta (total en vivo y spinner al pagar). */
+export const UPGRADE_ASSETS = `<style>
+  .up h1.up-h { font-size:26px; letter-spacing:-.02em; margin:.4em 0 .2em; }
+  .up-badge { display:inline-block; font-size:12px; font-weight:600; border-radius:999px; padding:.25em .75em; background:#f1efe9; color:#4a443c; }
+  .up-big { font-size:17px; margin:.2em 0 1em; color:#4a443c; } .up-big b { font-size:34px; color:#16130f; letter-spacing:-.02em; }
+  .up-list { padding:0; margin:0 0 1.2em; list-style:none; display:grid; gap:.45em; }
+  .up-list li { padding-left:1.6em; position:relative; } .up-list li:before { content:""; position:absolute; left:.2em; top:.45em; width:.75em; height:.4em; border-left:2px solid #e2951b; border-bottom:2px solid #e2951b; transform:rotate(-45deg); }
+  .up-muted { color:#857d72; font-size:13.5px; margin:0 0 .6em; }
+  .up-form { margin:0; } .up-qty { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:.4em 0; } .up-qty label { font-weight:500; display:flex; align-items:center; gap:10px; }
+  .up-qty input { font:15px Geist, sans-serif; border:1px solid #eae6df; border-radius:999px; padding:.6em 1em; width:5em; text-align:center; } .up-total { color:#4a443c; font-size:14px; }
+  .up-cta { width:100%; border:0; cursor:pointer; font:600 15px Geist, sans-serif; background:#16130f; color:#fff; border-radius:999px; padding:.85em 1.25em; margin-top:.6em; transition:transform .12s, background .15s, opacity .15s; }
+  .up-cta:hover { background:#2b2620; } .up-cta:active { transform:scale(.98); } .up-cta.busy { opacity:.75; cursor:progress; }
+  .up-cta .spin { display:inline-block; width:14px; height:14px; margin-right:8px; vertical-align:-2px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:upspin .7s linear infinite; }
+  @keyframes upspin { to { transform:rotate(360deg); } }
+</style>
+<script>
+document.querySelectorAll(".up-form").forEach(function (f) {
+  var i = f.querySelector("input"), t = f.querySelector(".up-total");
+  i.oninput = function () { var n = Math.max(1, Math.min(${MAX_SEATS}, parseInt(i.value) || 1)); t.textContent = "$" + (n * ${PRICE_MXN}).toLocaleString("es-MX") + " MXN al mes" + (n > 1 ? " · tú y " + (n - 1) + (n === 2 ? " persona" : " personas") : ""); };
+  f.addEventListener("submit", function () { var b = f.querySelector("button"); setTimeout(function () { b.disabled = true; }, 0); b.classList.add("busy"); b.innerHTML = '<i class="spin"></i>Abriendo el pago…'; });
+});
+// Al volver con «atrás» desde Stripe, el botón no se queda girando.
+addEventListener("pageshow", function (e) { if (e.persisted) document.querySelectorAll(".up-cta").forEach(function (b) { b.disabled = false; b.classList.remove("busy"); b.textContent = "Pasar a Pro"; }); });
+</script>`;
+
+export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit: boolean, extra: { members?: { email: string }[]; notice?: string } = {}): string {
   const pro = isPro(plan);
   const until = plan.periodEnd ? new Date(plan.periodEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }) : "";
   const canceled = plan.status === "canceled";
@@ -633,17 +824,7 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
        ${team}
        <form method="post" action="/billing/portal"><button class="link">Administrar pago o cancelar</button></form>`
     : `${notice}${limit ? `<p class="warn">Ya usaste tus ${FREE_DOCS} documentos gratis. Pasa a Pro para crear más.</p>` : ""}
-       <span class="badge free">Tu plan hoy: Gratis</span><h1>Pásate a FancyFiles Pro</h1>
-       <p class="big"><b>$${PRICE_MXN} MXN</b> por persona al mes</p>
-       <ul><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Pagas por tu equipo y lo invitas desde aquí</li><li>Tus clientes e invitados entran gratis</li><li>Cancelas cuando quieras</li></ul>
-       <p class="muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${canceled ? " Tu plan Pro anterior está cancelado." : ""}</p>
-       <form method="post" action="/billing/checkout">
-         <div class="qty"><label for="seats">¿Cuántas personas?</label>
-           <input id="seats" type="number" name="seats" min="1" max="${MAX_SEATS}" value="1">
-           <span id="total">$${PRICE_MXN} MXN al mes</span></div>
-         <button class="cta">Pasar a Pro</button>
-       </form>
-       <script>(function(){var i=document.getElementById("seats"),t=document.getElementById("total");i.oninput=function(){var n=Math.max(1,Math.min(${MAX_SEATS},parseInt(i.value)||1));t.textContent="$"+(n*${PRICE_MXN}).toLocaleString("es-MX")+" MXN al mes"+(n>1?" · tú y "+(n-1)+(n===2?" persona":" personas"):"");};})();</script>
+       ${upgradeCard(plan)}
        ${plan.customerId ? `<form method="post" action="/billing/portal"><button class="link">Ver mis pagos</button></form>` : ""}`;
   return `<!doctype html>
 <html lang="es-MX">
@@ -699,16 +880,7 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
   <div class="box">${body}</div>
   <a class="back" href="/docs">← Mis documentos</a>
 </div>
-${extra.embed ? `<style>body{background:transparent}.wrap{padding:0}nav,.back{display:none}.box{border:0;box-shadow:none;max-width:none}</style>
-<script>
-// La píldora «Hecha con EasyBits» ya la muestra la página de atrás: dentro del modal saldría repetida.
-window.__gsBadge = 1;
-// Dentro del modal de /docs: el pago y el portal abren en la pestaña (Stripe no se deja enmarcar) y la altura
-// se le avisa al modal.
-document.querySelectorAll("form").forEach(function (f) { f.target = "_top"; });
-function fit() { parent.postMessage({ ffPlanHeight: Math.ceil(document.querySelector(".wrap").getBoundingClientRect().height) }, location.origin); }
-addEventListener("load", fit); new ResizeObserver(fit).observe(document.body);
-</script>` : ""}
+${UPGRADE_ASSETS}
 <script>
 // Feedback al clic: el botón se apaga, gira un spinner y dice qué está pasando (Stripe tarda 1-2 s en abrir).
 document.querySelectorAll("form").forEach(function (f) {

@@ -276,6 +276,8 @@ const app = {
       const del = await toDo(env, `/doc?id=${doc}`, t, req, { method: "DELETE" });
       if (!del.ok && del.status !== 404) return json({ error: "no se pudo borrar" }, 502);
       await userInstance(env, s.u).fetch(new Request(`http://do/user/docs?doc=${doc}`, { method: "DELETE" }));
+      // La lista anima el borrado sin recargar (pide JSON); sin JS, vuelve a /docs.
+      if ((req.headers.get("accept") || "").includes("application/json")) return json({ ok: true });
       return Response.redirect(`${publicOrigin(url)}/docs`, 303);
     }
     // Cobro (Stripe): página del plan, pagar, administrar el pago y el webhook.
@@ -301,7 +303,7 @@ const app = {
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
       const own = await planOf(env, s.u);
       const members = isPro(own) ? await teamOf(env, s.u) : [];
-      return html(planHtml(s, await effectivePlan(env, s.u), url.searchParams.has("limite"), { members, notice: url.searchParams.get("m") || "", embed: url.searchParams.has("embed") }));
+      return html(planHtml(s, await effectivePlan(env, s.u), url.searchParams.has("limite"), { members, notice: url.searchParams.get("m") || "" }));
     }
     // Equipo: el dueño invita por correo a quien le paga Pro, lo quita, o cambia cuántos lugares paga.
     if ((p === "/team/invite" || p === "/team/remove" || p === "/billing/seats") && req.method === "POST") {
