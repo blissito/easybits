@@ -385,7 +385,7 @@ export async function privatizeFromCell(rawBody: string, signature: string | nul
 export async function inviteFromCell(rawBody: string, signature: string | null) {
   const secret = process.env.LIVE_DOCS_SECRET || "";
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
-  const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; role?: string; at: number } & MailExtras;
+  const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; role?: string; title?: string; at: number } & MailExtras;
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Invitación vencida", 401);
   const role = b.role === "view" || b.role === "comment" ? b.role : "edit";
   const d = await cellDoc(String(b.doc));
@@ -402,7 +402,9 @@ export async function inviteFromCell(rawBody: string, signature: string | null) 
     remove: async () => {},
     invite: (i) => sendInvite(i, { who: b.who, art: b.art }),
   });
-  return service.inviteToDoc(record(d), { to: b.email, name: b.name, role, from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
+  // El título vive en la célula (aquí un doc de la célula sólo se llama «Documento»).
+  const title = typeof b.title === "string" && b.title.trim() ? b.title.trim().slice(0, 200) : d.title;
+  return service.inviteToDoc({ ...record(d), title }, { to: b.email, name: b.name, role, from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
 }
 
 /** Correos de «te agregaron a un equipo» por remitente y hora (tope anti-spam, como las invitaciones). */
