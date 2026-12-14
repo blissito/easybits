@@ -38,6 +38,7 @@ import migrations from "./drizzle/migrations";
 import * as schema from "./db/schema";
 import { alarms, checkpoints, docs, edits, invites, rate, shares, signups, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
 import { hit, LIMITS, type LimitName } from "./limits";
+import { ydocToHtml } from "./ssr";
 import { clockInstance, docInstance, userInstance, type HasState } from "./instances";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
@@ -1057,6 +1058,11 @@ export class Docs extends DurableObject<Env> {
       return json(this.snapshot(body.id), 201);
     }
 
+    // Copia pintada en el servidor para el primer cuadro del editor (quien ya tiene acceso: la misma regla que /doc).
+    if (url.pathname === "/ssr") {
+      if (!this.head(id)) return json({ error: "not found" }, 404);
+      return json(ydocToHtml(this.room(id).doc));
+    }
     if (url.pathname === "/doc") {
       if (!this.head(id)) return json({ error: "not found" }, 404);
       if (req.method === "DELETE") {

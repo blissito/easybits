@@ -1,14 +1,16 @@
 import { MARK } from "./brand";
 // La página de un documento vivo: el cascarón HTML + estilos. El editor (TipTap + Yjs) vive en
 // `client.ts`, que el build empaqueta aparte y el worker sirve en /assets/client.js.
-export function pageHtml(docId: string, assetVersion: string, signedIn = false): string {
+export function pageHtml(docId: string, assetVersion: string, signedIn = false, ssr?: { title: string; html: string } | null): string {
   const id = docId.replace(/[^\w-]/g, "");
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const title = ssr?.title ? esc(ssr.title) : "";
   return `<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Documento · FancyFiles</title>
+<title>${title || "Documento"} · FancyFiles</title>
 <link rel="icon" href="https://www.easybits.cloud/logo-purple.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -29,6 +31,12 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
   @keyframes vt-show { from { opacity:0; } }
   @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
   #sheet { view-transition-name: doc; }
+  #title { view-transition-name: doc-title; } .crumb .home { view-transition-name: brand; }
+  ::view-transition-group(doc-title) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3,1.25,.45,1); }
+  ::view-transition-old(doc-title), ::view-transition-new(doc-title) { height:100%; width:auto; }
+  ::view-transition-old(doc-title) { animation: .16s ease-out both vt-fade; } ::view-transition-new(doc-title) { animation: .3s ease-out .1s both vt-show; }
+  ::view-transition-group(brand) { animation-duration: .5s; }
+  .ssr { pointer-events:none; }
   * { box-sizing:border-box; } [hidden] { display:none !important; }
   body { margin:0; font:17px/1.7 Inter, system-ui, sans-serif; color:var(--ink); background:#fff; }
   header { position:sticky; top:0; z-index:40; background:rgba(255,255,255,.92); backdrop-filter:blur(8px);
@@ -318,7 +326,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
 </head>
 <body>
 <header><div class="bar">
-  <div class="crumb"><a class="home" href="${signedIn ? "/docs" : "/"}" aria-label="${signedIn ? "Mis documentos" : "FancyFiles"}" title="${signedIn ? "Mis documentos" : "FancyFiles"}">${MARK}<b>FancyFiles</b></a><span>‹</span><span id="crumbTitle"></span></div>
+  <div class="crumb"><a class="home" href="${signedIn ? "/docs" : "/"}" aria-label="${signedIn ? "Mis documentos" : "FancyFiles"}" title="${signedIn ? "Mis documentos" : "FancyFiles"}">${MARK}<b>FancyFiles</b></a><span>‹</span><span id="crumbTitle">${title || (ssr ? "Sin título" : "")}</span></div>
   <span class="live off" id="live"><i></i><span>conectando…</span></span>
   <div class="grow"></div>
   <div class="here"><span>Aquí ahora:</span><div class="avatars" id="avatars"></div></div>
@@ -338,15 +346,16 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
 <main><div class="sheet" id="sheet">
   <div class="wrap" style="padding-top:34px">
     <div class="sharebar" id="sharebar" hidden><span class="new">NUEVO</span><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M15 14.2c2.6-.3 5 1.2 5.8 4.3"/></svg><span class="grow">Invita a quien vaya a escribir: cada quien entra con su nombre y en tiempo real.</span><button class="btn" id="copy"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg>Invitar</button><button class="icon" id="sharebarClose" title="No volver a mostrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <h1 id="title"></h1>
+    <h1 id="title">${title}</h1>
     <div id="byline"></div>
   </div>
   <div class="toolbar"><div class="wrap" id="toolbar"></div></div>
   <div class="wrap"><div class="legend" id="legend" hidden></div></div>
   <div class="comparebar" id="compareBar" hidden><div class="wrap"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8M12 7.5V12l3 2"/></svg><span id="compareText"></span><span class="key"><i class="add">agregado</i><i class="rm">borrado</i></span><span class="grow"></span><button class="btn" id="compareExit">Volver al documento</button></div></div>
   <div class="wrap">
-    <div class="loading" id="loading">Cargando…</div>
-    <div id="editor"></div>
+    <div class="loading" id="loading"${ssr ? " hidden" : ""}>Cargando…</div>
+    ${ssr ? `<div class="tiptap ssr" id="ssr" aria-hidden="true">${ssr.html}</div>` : ""}
+    <div id="editor"${ssr ? " hidden" : ""}></div>
   </div>
   <div class="tablebar" id="tablebar" hidden>
     <div class="grp"><button data-act="row-">−</button><span data-rows></span><button data-act="row+">+</button></div>
@@ -394,6 +403,33 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
 </div></div>
 <div class="linkpop" id="linkpop" hidden><span><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><input id="linkInput" placeholder="Pega o escribe una URL" spellcheck="false"><button class="btn primary" id="linkOk">Aplicar</button><button class="icon" id="linkDel" title="Quitar liga"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div class="toast" id="toast"></div>
+<script>
+// Coreografía al llegar (View Transitions entre páginas): cuando la carpeta ya se volvió la hoja, el cuerpo
+// entra en cascada (sube, aparece y se enfoca) y la barra baja. Sin transición (carga directa), la misma
+// cascada más corta. Con «reducir movimiento», nada.
+(function () {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var ran = false;
+  function cascade(delay) {
+    if (ran) return; ran = true;
+    var body = document.getElementById("ssr") || document.querySelector("#editor .tiptap");
+    var items = [].slice.call(body ? body.children : [], 0, 14);
+    var bar = [].slice.call(document.querySelectorAll("header .bar > *"));
+    bar.forEach(function (el, i) { el.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: delay + i * 30, easing: "cubic-bezier(.2,.9,.3,1.1)", fill: "backwards" }); });
+    var tb = document.querySelector(".toolbar");
+    if (tb) tb.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 380, delay: delay + 80, easing: "ease-out", fill: "backwards" });
+    items.forEach(function (el, i) {
+      el.animate([{ opacity: 0, transform: "translateY(14px)", filter: "blur(5px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], { duration: 520, delay: delay + 120 + i * 45, easing: "cubic-bezier(.2,.9,.3,1.04)", fill: "backwards" });
+    });
+  }
+  addEventListener("pagereveal", function (e) {
+    if (e.viewTransition) e.viewTransition.ready.then(function () { cascade(260); }, function () { cascade(0); });
+    else cascade(0);
+  });
+  // Navegadores sin pagereveal (Safari < 18.2, Firefox): al cargar.
+  if (!("onpagereveal" in window)) addEventListener("DOMContentLoaded", function () { cascade(0); });
+})();
+</script>
 <script type="module" src="/assets/client.js?v=${assetVersion}" data-doc="${id}"></script>
 </body>
 </html>`;

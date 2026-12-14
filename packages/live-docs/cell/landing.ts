@@ -498,6 +498,10 @@ export function docsHtml(
   ::view-transition-old(root) { animation: .32s cubic-bezier(.4,0,1,1) both vt-out; }
   ::view-transition-new(root) { animation: .52s cubic-bezier(.2,.9,.3,1.04) .06s both vt-in; }
   ::view-transition-group(doc) { animation-duration: .62s; animation-timing-function: cubic-bezier(.3,1.22,.45,1); }
+  .logo { view-transition-name: brand; }
+  ::view-transition-group(doc-title) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3,1.25,.45,1); }
+  ::view-transition-old(doc-title), ::view-transition-new(doc-title) { height:100%; width:auto; }
+  ::view-transition-old(doc-title) { animation: .16s ease-out both vt-fade; } ::view-transition-new(doc-title) { animation: .3s ease-out .1s both vt-show; }
   ::view-transition-old(doc) { animation: .14s ease-out both vt-fade; }
   ::view-transition-new(doc) { animation: .38s ease-out .08s both vt-show; }
   @keyframes vt-out { to { opacity:0; transform:scale(.965); filter:blur(8px); } }
@@ -882,11 +886,12 @@ document.addEventListener("submit", (e) => {
 document.addEventListener("click", (e) => {
   const a = e.target.closest && e.target.closest("a.card");
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-  document.querySelectorAll(".folder").forEach((x) => (x.style.viewTransitionName = ""));
+  document.querySelectorAll(".folder, .ttl").forEach((x) => (x.style.viewTransitionName = ""));
   a.querySelector(".folder").style.viewTransitionName = "doc";
+  a.querySelector(".ttl").style.viewTransitionName = "doc-title"; // su nombre vuela y se vuelve el título
 });
 // Al volver con «atrás» (bfcache), ninguna carpeta se queda con el nombre.
-addEventListener("pageshow", () => document.querySelectorAll(".folder").forEach((x) => (x.style.viewTransitionName = "")));
+addEventListener("pageshow", () => document.querySelectorAll(".folder, .ttl").forEach((x) => (x.style.viewTransitionName = "")));
 
 function wireSlot(f) {
   f.addEventListener("submit", async (e) => {
@@ -905,6 +910,7 @@ function wireSlot(f) {
     sparks(folder, 18);
     play("create");
     folder.style.viewTransitionName = "doc"; // la carpeta nueva se abre en la hoja del editor
+    f.querySelector(".ttl").style.viewTransitionName = "doc-title";
     setTimeout(() => f.requestSubmit(), 420);
   });
 }
@@ -1089,6 +1095,10 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
   ::view-transition-old(root) { animation: .32s cubic-bezier(.4,0,1,1) both vt-out; }
   ::view-transition-new(root) { animation: .52s cubic-bezier(.2,.9,.3,1.04) .06s both vt-in; }
   ::view-transition-group(doc) { animation-duration: .62s; animation-timing-function: cubic-bezier(.3,1.22,.45,1); }
+  .logo { view-transition-name: brand; }
+  ::view-transition-group(doc-title) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3,1.25,.45,1); }
+  ::view-transition-old(doc-title), ::view-transition-new(doc-title) { height:100%; width:auto; }
+  ::view-transition-old(doc-title) { animation: .16s ease-out both vt-fade; } ::view-transition-new(doc-title) { animation: .3s ease-out .1s both vt-show; }
   ::view-transition-old(doc) { animation: .14s ease-out both vt-fade; }
   ::view-transition-new(doc) { animation: .38s ease-out .08s both vt-show; }
   @keyframes vt-out { to { opacity:0; transform:scale(.965); filter:blur(8px); } }

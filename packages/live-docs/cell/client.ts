@@ -589,7 +589,12 @@ async function main() {
     live.querySelector("span")!.textContent = status === "connected" ? "En vivo" : "reconectando…";
   });
   provider.on("sync", (synced: boolean) => {
-    if (synced) $("loading")?.remove();
+    if (!synced) return;
+    $("loading")?.remove();
+    // La copia del servidor (primer cuadro) se cambia por el editor vivo en el mismo cuadro: se ven iguales.
+    const ssr = document.getElementById("ssr");
+    if (ssr) requestAnimationFrame(() => { $("editor").hidden = false; ssr.remove(); });
+    else $("editor").hidden = false;
   });
 
   // ── «Aquí ahora» y punteros con nombre ─────────────────────────────────

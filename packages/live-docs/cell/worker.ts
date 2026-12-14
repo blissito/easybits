@@ -549,7 +549,10 @@ const app = {
       }
       if (isLink(t) && (await accessOf(env, m[1], t, req))?.role === null)
         return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-      return new Response(pageHtml(m[1], CLIENT_VERSION, !!(await session(env, req))), {
+      // Primer cuadro con el documento real (título y cuerpo) pintado en el servidor; si falla, sin copia.
+      const sr = await toDo(env, `/ssr?id=${m[1]}`, t, req).catch(() => null);
+      const ssr = sr?.ok ? ((await sr.json()) as { title: string; html: string }) : null;
+      return new Response(pageHtml(m[1], CLIENT_VERSION, !!(await session(env, req)), ssr && ssr.html.length < 1_500_000 ? ssr : null), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" },
       });
     }
