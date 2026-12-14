@@ -12,7 +12,7 @@ import * as Y from "yjs";
 import { digest } from "lib0/hash/sha256";
 
 /** Cómo entró quien escribe. `personal` = liga enviada a su correo (verificado); `link` = liga compartida. */
-export type Via = "personal" | "link" | "agent" | "alarm" | "import" | "system";
+export type Via = "personal" | "account" | "link" | "agent" | "alarm" | "import" | "system";
 
 export interface Who {
   /** Identidad estable: `mail:<correo>`, `agent:<nombre>`, `alarm:<id>`, `link`, `system`, `import`. */
@@ -137,7 +137,7 @@ export interface Revision {
 }
 
 export const REVISION_GAP_MS = 5 * 60_000;
-export const isVerified = (via: Via) => via === "personal" || via === "agent" || via === "alarm";
+export const isVerified = (via: Via) => via === "personal" || via === "account" || via === "agent" || via === "alarm";
 
 /** Agrupa la bitácora en revisiones: cambios seguidos de la misma identidad con menos de 5 min entre sí. */
 export function groupRevisions(rows: EditRow[], gapMs = REVISION_GAP_MS): Revision[] {

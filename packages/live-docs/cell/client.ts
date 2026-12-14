@@ -80,7 +80,8 @@ const TICKET: { role: "edit" | "view" | "admin"; sub?: string; name?: string; vi
 })();
 const ROLE = TICKET.role;
 /** Liga personal (enviada a su correo): el nombre viene del ticket y no se cambia. */
-const PERSONAL = TICKET.via === "personal" ? TICKET.name || TICKET.sub || "" : "";
+// Liga personal (invitación) o cuenta de Google (sesión abriendo una liga general): nombre verificado.
+const PERSONAL = TICKET.via === "personal" || TICKET.via === "account" ? TICKET.name || TICKET.sub || "" : "";
 const canEdit = ROLE !== "view";
 
 // ── Bloque «escribiendo…» (lo marca un agente con status pending) ───────────
@@ -180,7 +181,7 @@ function askProfile(force = false): Promise<{ name: string; avatar?: string }> {
     let avatar = savedPhoto;
     input.value = saved || "";
     // En una liga personal el nombre es el de la invitación: sólo se cambia la foto.
-    if (PERSONAL) (input.readOnly = true), (input.title = "Tu nombre viene de la invitación");
+    if (PERSONAL) (input.readOnly = true), (input.title = TICKET.via === "account" ? "Tu nombre viene de tu cuenta" : "Tu nombre viene de la invitación");
     const paint = () => paintAvatar(av, { name: input.value || "?", color: colorFor(input.value || "?"), avatar });
     paint();
     input.addEventListener("input", paint);
@@ -231,7 +232,7 @@ async function main() {
   // ── Autoría (bitácora del servidor: clientID → persona) ────────────────
   const authors = new Map<number, Author>();
   const lookup = (client: number) => {
-    const a = client === ydoc.clientID ? authors.get(client) ?? { name: me.name, via: PERSONAL ? "personal" : "link", verified: !!PERSONAL } : authors.get(client);
+    const a = client === ydoc.clientID ? authors.get(client) ?? { name: me.name, via: PERSONAL ? TICKET.via || "personal" : "link", verified: !!PERSONAL } : authors.get(client);
     if (!a) {
       wantAuthors();
       return null;
@@ -455,7 +456,7 @@ async function main() {
       if (v.verified) nm.append(badge());
       const sub = document.createElement("small");
       const when = new Date(v.end).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-      sub.textContent = `${when} · ${v.via === "link" ? "liga compartida, sin verificar" : v.via === "agent" ? "agente" : v.via === "alarm" ? "alarma" : v.via === "personal" ? "verificado por correo" : ""}`;
+      sub.textContent = `${when} · ${v.via === "link" ? "liga compartida, sin verificar" : v.via === "agent" ? "agente" : v.via === "alarm" ? "alarma" : v.via === "personal" ? "verificado por correo" : v.via === "account" ? "verificado con su cuenta" : ""}`;
       const stat = document.createElement("span");
       stat.className = "rev-s";
       stat.innerHTML = `<i class="add">+${v.ins}</i> <i class="rm">−${v.del}</i>`;

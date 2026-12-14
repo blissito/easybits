@@ -13,8 +13,10 @@ export interface Ticket {
   /** Nombre fijo de quien recibió una liga personal. */
   name?: string;
   /** `personal` = liga enviada al correo de `sub`: quien la abre queda registrado como esa persona.
+   *  `account` = alguien con sesión de Google que abrió una liga general: es su correo verificado, pero
+   *  entra según el acceso general del documento (como Google Docs).
    *  `agent` = liga MCP de un agente (sólo vale en `/mcp`; se revoca por `jti`). */
-  via?: "personal" | "agent";
+  via?: "personal" | "agent" | "account";
   /** Id de la liga de agente (para revocarla). */
   jti?: string;
 }

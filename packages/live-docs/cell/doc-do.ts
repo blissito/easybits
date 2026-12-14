@@ -36,7 +36,7 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "./drizzle/migrations";
 import * as schema from "./db/schema";
-import { alarms, checkpoints, docs, edits, invites, signups, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
+import { alarms, checkpoints, docs, edits, invites, shares, signups, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
 import { clockInstance, docInstance, type HasState } from "./instances";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
@@ -832,6 +832,28 @@ export class Docs extends DurableObject<Env> {
         .run();
       return json({ ok: true });
     }
+    if (url.pathname === "/index/share" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { email?: string; doc?: string; via?: string; role?: string; by?: string };
+      const email = String(b.email || "").trim().toLowerCase();
+      if (!email || !b.doc || (b.via !== "invite" && b.via !== "link")) return json({ error: "faltan datos" }, 400);
+      const row = { via: b.via, role: b.role === "view" ? "view" : "edit", by: b.by ? String(b.by).slice(0, 120) : null, at: Date.now() };
+      // Una invitación gana sobre una liga general (nunca se degrada de invite a link).
+      this.db
+        .insert(shares)
+        .values({ email, doc: String(b.doc), ...row })
+        .onConflictDoUpdate({ target: [shares.email, shares.doc], set: b.via === "invite" ? row : { at: row.at }, })
+        .run();
+      return json({ ok: true });
+    }
+    if (url.pathname === "/index/shares" && req.method === "GET") {
+      const email = String(url.searchParams.get("email") || "").toLowerCase();
+      return json({ shares: this.db.select().from(shares).where(eq(shares.email, email)).orderBy(desc(shares.at)).limit(300).all() });
+    }
+    if (url.pathname === "/index/share" && req.method === "DELETE") {
+      const email = String(url.searchParams.get("email") || "").toLowerCase();
+      this.db.delete(shares).where(and(eq(shares.email, email), eq(shares.doc, String(url.searchParams.get("doc") || "")))).run();
+      return json({ ok: true });
+    }
     if (url.pathname === "/index/list" && req.method === "GET")
       return json({ users: this.db.select().from(signups).orderBy(desc(signups.createdAt)).limit(1000).all() });
 
@@ -841,22 +863,22 @@ export class Docs extends DurableObject<Env> {
     // Las ligas anónimas entran según el acceso general del documento (se revisa en cada petición, así
     // cerrar el acceso apaga también las ligas que ya se repartieron).
     const exists = id && this.head(id);
-    const role = exists ? effectiveRole(ticketRole, who.via === "link" ? "link" : "personal", this.access(id)) : ticketRole;
+    const role = exists ? effectiveRole(ticketRole, who.via === "link" || who.via === "account" ? "link" : "personal", this.access(id)) : ticketRole;
     if (!role) return json({ error: "Esta liga ya no da acceso: pide una invitación a quien te la mandó", code: "invited_only" }, 403);
 
     if (url.pathname === "/access") {
       if (!exists) return json({ error: "not found" }, 404);
       if (req.method === "POST") {
         // Sólo quien entró verificado (invitación o dueño) cambia el acceso: una liga anónima no puede abrirse a sí misma.
-        if (who.via === "link" || role === "view") return json({ error: "Sólo quien fue invitado puede cambiar el acceso" }, 403);
+        if (who.via === "link" || who.via === "account" || role === "view") return json({ error: "Sólo quien fue invitado puede cambiar el acceso" }, 403);
         const b = (await req.json().catch(() => ({}))) as { access?: string };
         if (!isAccess(b.access)) return json({ error: "access: invited | view | edit" }, 400);
         this.db.update(docs).set({ access: b.access }).where(eq(docs.id, id)).run();
         // Las conexiones anónimas abiertas se cierran: al reconectar entran con el acceso nuevo.
         const room = this.rooms.get(id);
-        if (room) for (const [ws, c] of room.conns) if (c.who.via === "link") this.close(room, ws);
+        if (room) for (const [ws, c] of room.conns) if (c.who.via === "link" || c.who.via === "account") this.close(room, ws);
       }
-      return json({ access: this.access(id), role, canChange: who.via !== "link" && role !== "view" });
+      return json({ access: this.access(id), role, canChange: who.via !== "link" && who.via !== "account" && role !== "view" });
     }
 
     // Ligas MCP de agentes (las da el worker a quien entró verificado; aquí sólo se guardan para revocarlas).
@@ -1084,7 +1106,8 @@ function whoFromHeaders(req: Request, role: Role, sub: string | undefined): Who 
   const ua = (req.headers.get("x-ua") || "").slice(0, 300) || undefined;
   const name = decodeURIComponent(req.headers.get("x-name") || "").slice(0, 80);
   if (role === "admin") return { key: `agent:${sub || "EasyBits"}`, name: sub || "EasyBits", via: "agent", ip, ua };
-  if (req.headers.get("x-via") === "personal" && sub) return { key: `mail:${sub.toLowerCase()}`, name: name || sub, via: "personal", ip, ua };
+  const via = req.headers.get("x-via");
+  if ((via === "personal" || via === "account") && sub) return { key: `mail:${sub.toLowerCase()}`, name: name || sub, via, ip, ua };
   return { key: "link", name: name || "Anónimo", via: "link", ip, ua };
 }
 

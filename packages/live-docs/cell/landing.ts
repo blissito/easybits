@@ -435,7 +435,12 @@ export function landingHtml(who?: Visitor): string {
 }
 
 /** «Mis documentos»: la lista del usuario (sale de su instancia `user:<hash>`), con su liga personal a cada uno. */
-export function docsHtml(who: Visitor, items: { doc: string; url: string; title: string; createdAt: number }[], plan?: Plan): string {
+export function docsHtml(
+  who: Visitor,
+  items: { doc: string; url: string; title: string; createdAt: number }[],
+  plan?: Plan,
+  shared: { doc: string; url: string; title: string; at: number; by: string | null }[] = [],
+): string {
   const pro = plan ? isPro(plan) : false;
   const left = plan ? Math.max(0, FREE_DOCS - plan.docs) : FREE_DOCS;
   // El plan, en una pastilla junto al título: gratis con lo que queda, o Pro.
@@ -448,13 +453,24 @@ export function docsHtml(who: Visitor, items: { doc: string; url: string; title:
   const fmt = (ms: number) => new Date(ms).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
   // Cada documento es una carpeta de vidrio (receta glass-folder de ~/fixter2025, en ámbar): la tapa se abre
   // al pasar el cursor y deja asomar la hoja. CSS puro.
-  const list = items.length
+  const folder = (sheet: boolean) =>
+    `<span class="folder"><svg class="plate" viewBox="0 0 180 156" aria-hidden="true"><path d="M8 26 Q8 16 18 16 H66 Q72 16 75 20 L84 30 H162 Q172 30 172 40 V148 H8 Z"/></svg>${sheet ? '<span class="inside"><i></i><i></i><i class="s"></i></span>' : '<span class="inside blank"><b>+</b></span>'}<span class="stage"><span class="flap"></span></span></span>`;
+  // Lugares libres: carpetas vacías y abiertas que crean un documento al hacer clic (gratis: los que quedan;
+  // Pro: siempre una).
+  const slots = Math.min(3, pro ? 1 : left);
+  const slotHtml = Array.from({ length: slots }, () => `<form method="post" action="/new" class="item slot"><button class="card" type="submit" title="${t.newdoc}">${folder(false)}<span class="ttl">${t.newdoc}</span><span class="when">${pro ? "Pro" : "Libre"}</span></button></form>`).join("");
+  const sharedHtml = shared.length
+    ? `<h2 class="sh">Compartidos conmigo</h2><div class="grid">${shared
+        .map((d) => `<div class="item"><a class="card" href="${escHtml(d.url)}">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">${d.by ? `De ${escHtml(d.by)}` : fmt(d.at)}</span></a></div>`)
+        .join("")}</div>`
+    : "";
+  const list = items.length || slots
     ? `<div class="grid">${items
         .map(
-          (d) => `<div class="item"><a class="card" href="${escHtml(d.url)}"><span class="folder"><svg class="plate" viewBox="0 0 180 156" aria-hidden="true"><path d="M8 26 Q8 16 18 16 H66 Q72 16 75 20 L84 30 H162 Q172 30 172 40 V148 H8 Z" fill="#e2951b"/></svg><span class="inside"><i></i><i></i><i class="s"></i></span><span class="stage"><span class="flap"></span></span></span><span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a><form method="post" action="/docs/delete" class="del" onsubmit="return confirm(this.dataset.q)" data-q="${t.confirmDel}"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit" title="${t.del}" aria-label="${t.del}">×</button></form></div>`,
+          (d) => `<div class="item"><a class="card" href="${escHtml(d.url)}">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a><form method="post" action="/docs/delete" class="del" onsubmit="return confirm(this.dataset.q)" data-q="${t.confirmDel}"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit" title="${t.del}" aria-label="${t.del}">×</button></form></div>`,
         )
-        .join("")}</div>`
-    : `<p class="none" data-t="empty">${t.empty}</p>`;
+        .join("")}${slotHtml}</div>${sharedHtml}`
+    : `<p class="none" data-t="empty">${t.empty}</p>${sharedHtml}`;
   return `<!doctype html>
 <html lang="es-MX">
 <head>
@@ -493,7 +509,17 @@ export function docsHtml(who: Visitor, items: { doc: string; url: string; title:
   /* carpeta de vidrio */
   .folder { position:relative; width:112px; height:97px; }
   .folder:after { content:""; position:absolute; left:8%; right:8%; bottom:-8%; height:16%; border-radius:50%; background:#000; opacity:.18; filter:blur(8px); z-index:-1; }
-  .plate { position:absolute; inset:0; width:100%; height:100%; }
+  .plate { position:absolute; inset:0; width:100%; height:100%; } .plate path { fill:#e2951b; transition:fill .4s; }
+  /* Lugar libre: la misma carpeta, vacía, abierta y en gris cálido; se pinta de ámbar al pasar el cursor. */
+  .slot { margin:0; } .slot .card { width:100%; font:inherit; color:inherit; background:none; cursor:pointer; border:1.5px dashed #e3dccf; }
+  .slot .plate path { fill:#e9e1d3; } .slot .card:hover .plate path { fill:#e2951b; }
+  .slot .flap, .slot .card:hover .flap { transform:rotateX(-58deg); background:rgba(255,255,255,.22); backdrop-filter:none; -webkit-backdrop-filter:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1.5px rgba(200,185,160,.55); }
+  .slot .card:hover .flap { box-shadow:inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 12px 3px rgba(190,120,20,.45); }
+  .slot .inside.blank { opacity:1; transform:translateY(-14%); z-index:1; background:transparent; border:1.5px dashed #d9cfbf; display:grid; place-items:center; }
+  .slot .inside.blank b { color:#b8ab96; font:500 22px/1 Geist, sans-serif; } .slot .card:hover .inside.blank b { color:#b45309; }
+  .slot .ttl, .slot .when { color:var(--muted); } .slot .card:hover .ttl { color:var(--ink); }
+  h2.sh { font-size:19px; letter-spacing:-.015em; margin:40px 0 14px; }
   .inside { position:absolute; left:14%; right:14%; top:22%; height:50%; border-radius:6px; background:#fff; border:1px solid #eadfcf;
     padding:9% 10%; display:flex; flex-direction:column; gap:12%; opacity:0; transform:translateY(30%);
     transition:opacity 1s cubic-bezier(.22,1,.36,1), transform 1s cubic-bezier(.22,1,.36,1); }

@@ -83,7 +83,7 @@ async function toDo(env: Env, path: string, t: Ticket, src: Request, init: Reque
   for (const h of ["x-sub", "x-name", "x-via", "x-ip", "x-ua"]) headers.delete(h);
   if (t.sub) headers.set("x-sub", encodeURIComponent(t.sub));
   if (t.name) headers.set("x-name", encodeURIComponent(t.name));
-  if (t.via === "personal") headers.set("x-via", "personal");
+  if (t.via === "personal" || t.via === "account") headers.set("x-via", t.via);
   const ip = src.headers.get("cf-connecting-ip");
   if (ip) headers.set("x-ip", ip);
   headers.set("x-ua", (src.headers.get("user-agent") || "").slice(0, 300));
@@ -129,6 +129,35 @@ async function newDocFor(env: Env, src: Request, origin: string, s: Session) {
   await userInstance(env, s.u).fetch(new Request("http://do/user/docs", { method: "POST", body: JSON.stringify({ doc: id, title: "Sin título" }) }));
   await claimOwner(env, id, s.u);
   return ownerLink(env, origin, s, id);
+}
+
+/** Anota un documento en «Compartidos conmigo» de un correo (si falla, nada se rompe). */
+const indexShare = (env: Env, b: { email: string; doc: string; via: "invite" | "link"; role?: string; by?: string | null }) =>
+  indexInstance(env)
+    .fetch(new Request("http://do/index/share", { method: "POST", body: JSON.stringify(b) }))
+    .catch(() => null);
+
+/**
+ * Entrar a un documento con la sesión (como Google Docs): si su correo está invitado, con su liga personal;
+ * si no, como su cuenta verificada pero según el acceso general, nunca con más permiso que `cap`.
+ * null = no tiene acceso.
+ */
+async function sessionTicket(env: Env, src: Request, s: Session, doc: string, cap: "edit" | "view"): Promise<Ticket | null> {
+  const exp = Math.min(s.exp, Math.floor(Date.now() / 1000) + SESSION_TTL_LINK);
+  const name = s.name || s.email.split("@")[0];
+  const admin: Ticket = { doc, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: "FancyFiles" };
+  // La dueña entra siempre con su liga personal.
+  const owner = (await docInstance(env, doc).fetch(new Request(`${DO_ORIGIN}/owner?id=${doc}`)).then((r) => r.json()).catch(() => ({}))) as { u?: string | null };
+  if (owner.u === s.u) return { doc, role: "edit", exp, sub: s.email, name, via: "personal" };
+  const inv = (await toDo(env, `/invites?id=${doc}`, admin, src).then((r) => (r.ok ? r.json() : { items: [] })).catch(() => ({ items: [] }))) as { items: { email: string }[] };
+  if (inv.items.some((i) => i.email === s.email.toLowerCase())) {
+    await indexShare(env, { email: s.email.toLowerCase(), doc, via: "invite" }); // invitaciones de antes del índice
+    return { doc, role: "edit", exp, sub: s.email, name, via: "personal" };
+  }
+  const probe: Ticket = { doc, role: cap, exp, sub: s.email, name, via: "account" };
+  const a = await accessOf(env, doc, probe, src);
+  if (!a?.role) return null;
+  return { ...probe, role: a.role === "view" || cap === "view" ? "view" : "edit" };
 }
 
 /** Borra en EasyBits las imágenes de un documento ya borrado (firmado; reintenta: un blob huérfano no se ve y cuesta). */
@@ -346,6 +375,17 @@ const app = {
       }
       return json({ ok: true });
     }
+    // Abrir un documento de «Compartidos conmigo».
+    const om = p.match(/^\/open\/([\w-]{6,40})$/);
+    if (om) {
+      const s = await session(env, req);
+      if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
+      const { shares: list } = (await (await indexInstance(env).fetch(new Request(`http://do/index/shares?email=${encodeURIComponent(s.email)}`))).json()) as { shares: { doc: string; role: string }[] };
+      const sh = list.find((x) => x.doc === om[1]);
+      const mine = sh ? await sessionTicket(env, req, s, om[1], sh.role === "view" ? "view" : "edit") : null;
+      if (!mine) return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      return Response.redirect(`${publicOrigin(url)}/d/${om[1]}?t=${await signTicket(env.SECRET, mine)}`, 302);
+    }
     if (p === "/docs") {
       const s = await session(env, req);
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
@@ -358,7 +398,24 @@ const app = {
           return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: await ownerLink(env, publicOrigin(url), s, d.doc) };
         }),
       );
-      return html(docsHtml(s, items, await effectivePlan(env, s.u)));
+      const { shares: list } = (await (await indexInstance(env).fetch(new Request(`http://do/index/shares?email=${encodeURIComponent(s.email)}`))).json()) as {
+        shares: { doc: string; at: number; by: string | null }[];
+      };
+      const own = new Set(docs.map((d) => d.doc));
+      const shared = (
+        await Promise.all(
+          list
+            .filter((x) => !own.has(x.doc))
+            .slice(0, 60)
+            .map(async (x) => {
+              const r = await docInstance(env, x.doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${x.doc}`)).catch(() => null);
+              if (!r?.ok) return null; // borrado: no se lista
+              const m = (await r.json()) as { title: string; updatedAt: number };
+              return { doc: x.doc, title: m.title, at: m.updatedAt || x.at, by: x.by, url: `/open/${x.doc}` };
+            }),
+        )
+      ).filter((x) => x !== null);
+      return html(docsHtml(s, items, await effectivePlan(env, s.u), shared));
     }
     // Search Console: comprueba que fancyfiles.app es nuestro (lo pide Google para verificar la marca del login).
     if (p === "/google670f639721f8e71f.html") return new Response("google-site-verification: google670f639721f8e71f.html", { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -405,6 +462,14 @@ const app = {
     if (m) {
       const t = await verifyTicket(env.SECRET, url.searchParams.get("t"), m[1]);
       if (!t || t.via === "agent") return new Response("Liga vencida o inválida.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+      // Con sesión abriendo una liga general: entra como su cuenta (sin pedir nombre) y queda en sus compartidos.
+      const s = !t.via && t.role !== "admin" ? await session(env, req) : null;
+      if (s) {
+        const mine = await sessionTicket(env, req, s, m[1], t.role === "view" ? "view" : "edit");
+        if (!mine) return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+        if (mine.via === "account") await indexShare(env, { email: s.email, doc: m[1], via: "link", role: t.role === "view" ? "view" : "edit" });
+        return Response.redirect(`${publicOrigin(url)}/d/${m[1]}?t=${await signTicket(env.SECRET, mine)}`, 302);
+      }
       if (isLink(t) && (await accessOf(env, m[1], t, req))?.role === null)
         return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       return new Response(pageHtml(m[1], CLIENT_VERSION, !!(await session(env, req))), {
@@ -467,7 +532,7 @@ const app = {
       const target = env.INVITE_URL || (env.CALLBACK_URL ? new URL("/api/v2/live-docs/invite", env.CALLBACK_URL).href : "");
       if (!target) return json({ error: "Las invitaciones por correo no están configuradas" }, 503);
       // Quién invita: el del ticket si es personal o admin; en liga compartida, el nombre que puso (sin verificar).
-      const from = t.via === "personal" ? t.name || t.sub : t.role === "admin" ? t.sub : `${String(body.from || "Alguien").slice(0, 60)} (liga compartida)`;
+      const from = t.via === "personal" || t.via === "account" ? t.name || t.sub : t.role === "admin" ? t.sub : `${String(body.from || "Alguien").slice(0, 60)} (liga compartida)`;
       const payload = JSON.stringify({ doc: id, email, name: String(body.name || "").trim().slice(0, 80), from, at: Date.now() });
       const r = await fetch(target, {
         method: "POST",
@@ -479,6 +544,7 @@ const app = {
       if (r.ok) {
         const inv = JSON.parse(text) as { invited: string; name: string };
         await toDo(env, `/invites?id=${id}`, t, req, { method: "POST", body: JSON.stringify({ email: inv.invited, name: inv.name, from }) });
+        await indexShare(env, { email: inv.invited, doc: id, via: "invite", by: from });
       }
       return new Response(text, { status: r.status, headers: { "content-type": "application/json; charset=utf-8" } });
     }
@@ -532,7 +598,7 @@ const app = {
     // Conectar un agente: sólo quien entró verificado (dueño o invitación personal) da y revoca ligas MCP.
     // La liga escribe a nombre del agente, con el nombre que se le puso aquí.
     if (sub?.startsWith("/agents")) {
-      if (t.role === "view" || (t.via !== "personal" && t.role !== "admin")) return json({ error: "Sólo quien fue invitado puede conectar agentes" }, 403);
+      if (t.role === "view" || (t.via !== "personal" && t.via !== "account" && t.role !== "admin")) return json({ error: "Sólo quien fue invitado puede conectar agentes" }, 403);
       const admin: Ticket = { doc: id, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: t.name || t.sub };
       // Todos los invitados ven qué agentes hay; copiar su liga o desconectarlo, sólo quien lo conectó o el dueño.
       const owner = (await docInstance(env, id).fetch(new Request(`${DO_ORIGIN}/owner?id=${id}`)).then((r) => r.json()).catch(() => ({}))) as { u?: string | null };
@@ -578,7 +644,12 @@ const app = {
     if (sub === "/invites") {
       if (t.role === "view") return json({ error: "sólo lectura" }, 403);
       if (req.method === "POST" && t.role !== "admin") return json({ error: "no autorizado" }, 403);
-      return toDo(env, `/invites?id=${id}`, t, req, req.method === "POST" ? { method: "POST", body: await req.text() } : {});
+      if (req.method !== "POST") return toDo(env, `/invites?id=${id}`, t, req);
+      const body = await req.text();
+      const r = await toDo(env, `/invites?id=${id}`, t, req, { method: "POST", body });
+      const b = JSON.parse(body || "{}") as { email?: string; from?: string };
+      if (r.ok && b.email) await indexShare(env, { email: String(b.email).trim().toLowerCase(), doc: id, via: "invite", by: b.from || null });
+      return r;
     }
 
     if (sub === "/authors" && req.method === "GET") return toDo(env, `/authors?id=${id}`, t, req);

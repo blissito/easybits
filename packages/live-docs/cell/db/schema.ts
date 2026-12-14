@@ -156,6 +156,24 @@ export const signups = sqliteTable("signups", {
   logins: integer("logins").notNull().default(1),
 });
 
+/**
+ * «Compartidos conmigo» (instancia `index:signups`): se escribe al invitar por correo (como Drive: aparece
+ * en cuanto la persona entra con ese correo, sin haber abierto la liga) y al abrir una liga general con sesión.
+ */
+export const shares = sqliteTable(
+  "shares",
+  {
+    email: text("email").notNull(),
+    doc: text("doc").notNull(),
+    /** invite = invitación por correo (entra verificado); link = abrió una liga general (entra según el acceso). */
+    via: text("via").notNull(),
+    role: text("role").notNull().default("edit"),
+    by: text("by"),
+    at: integer("at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.email, t.doc] }), index("shares_email").on(t.email, t.at)],
+);
+
 /** Documentos de ese usuario (el índice para «Mis documentos»; el documento vive en `doc:<id>`). */
 export const userDocs = sqliteTable("user_docs", {
   doc: text("doc").primaryKey(),
