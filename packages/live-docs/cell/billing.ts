@@ -8,7 +8,7 @@ import Stripe from "stripe";
 export const APP = "fancyfiles";
 export const FREE_DOCS = 3;
 export const PRICE_MXN = 99;
-export const PRICE_USD = 5;
+export const PRICE_USD = 6;
 export type Currency = "mxn" | "usd";
 export const priceOf = (c: Currency) => (c === "usd" ? PRICE_USD : PRICE_MXN);
 /** Moneda por omisión según el país de la visita (Cloudflare): pesos en México, dólares en el resto. */
