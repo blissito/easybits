@@ -253,10 +253,13 @@ export async function privateImages(d: LiveDoc, markdown: string): Promise<Recor
   return out;
 }
 
+/** No borrado. En Mongo `deletedAt: null` NO casa con el campo ausente (archivos nunca borrados). */
+const LIVE = [{ deletedAt: null }, { deletedAt: { isSet: false } }];
+
 /** Archivo de la cuenta dueña que pertenece a ESTE documento (lo subió su editor o la migración). */
 async function docFile(d: LiveDoc, fileId: string) {
   if (!/^[a-f0-9]{24}$/.test(fileId)) return null;
-  const f = await db.file.findFirst({ where: { id: fileId, ownerId: d.ownerId, deletedAt: null } });
+  const f = await db.file.findFirst({ where: { id: fileId, ownerId: d.ownerId, OR: LIVE } });
   return f && f.name.startsWith(`doc-${d.cellDocId}-`) ? f : null;
 }
 
@@ -311,25 +314,35 @@ export async function privatizeFromCell(rawBody: string, signature: string | nul
     const { deleteFile } = await import("./operations");
     const removed: string[] = [];
     for (const url of urls) {
-      const f = await db.file.findFirst({ where: { url, ownerId: d.ownerId, access: "public", deletedAt: null } });
+      const f = await db.file.findFirst({ where: { url, ownerId: d.ownerId, access: "public", OR: LIVE } });
       if (!f || !f.name.startsWith(`doc-${d.cellDocId}-`)) continue;
       await deleteFile(ctx, f.id, { permanent: true }).then(() => removed.push(f.id)).catch(() => {});
     }
     return { removed };
   }
   const files: Record<string, string> = {};
+  const skipped: Record<string, string> = {};
   for (const url of urls) {
-    const f = await db.file.findFirst({ where: { url, ownerId: d.ownerId, deletedAt: null } });
-    if (!f || !IMAGE_EXT[f.contentType]) continue;
+    const f = await db.file.findFirst({ where: { url, ownerId: d.ownerId, OR: LIVE } });
+    if (!f || !IMAGE_EXT[f.contentType]) {
+      skipped[url] = f ? "no es imagen" : "no es de la cuenta dueña";
+      continue;
+    }
     const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
-    if (!res?.ok) continue;
+    if (!res?.ok) {
+      skipped[url] = `descarga ${res?.status ?? "falló"}`;
+      continue;
+    }
     const bytes = Buffer.from(await res.arrayBuffer());
-    if (!bytes.length || bytes.length > 10 * 1024 * 1024 || imageTypeOf(bytes) !== f.contentType) continue;
+    if (!bytes.length || bytes.length > 10 * 1024 * 1024 || imageTypeOf(bytes) !== f.contentType) {
+      skipped[url] = "bytes inválidos";
+      continue;
+    }
     const base = f.name.replace(/\.[a-z0-9]+$/i, "").replace(`doc-${d.cellDocId}-`, "");
     const { fileId } = await storeRender(ctx, bytes, f.contentType, `doc-${d.cellDocId}-${base}`, IMAGE_EXT[f.contentType], { access: "private" });
     files[url] = fileId;
   }
-  return { files };
+  return { files, skipped };
 }
 
 export async function inviteFromCell(rawBody: string, signature: string | null) {
