@@ -691,6 +691,47 @@ if (!reduce) {
   animate(els, { opacity: [0, 1], y: [34, 0], scale: [0.82, 1], rotate: [-4, 0] }, { delay: stagger(0.07, { startDelay: 0.05 }), type: "spring", bounce: 0.45, duration: 0.8 });
 } else html.classList.remove("pre");
 
+/**
+ * Sonidos sutiles sintetizados con Web Audio (sin archivos): crear, papelera, eliminar y restaurar.
+ * Volumen bajo; se apagan con localStorage ff-sound = "off".
+ */
+let ac = null, bus = null;
+const ctx = () => (ac ||= new (window.AudioContext || window.webkitAudioContext)());
+/** Salida común con un eco corto y suave (le da calidez sin sonar a alarma). */
+function out(c) {
+  if (bus && bus.context === c) return bus;
+  const master = c.createGain(), dly = c.createDelay(), fb = c.createGain(), wet = c.createGain(), lp = c.createBiquadFilter();
+  master.gain.value = 2.2; dly.delayTime.value = 0.11; fb.gain.value = 0.28; wet.gain.value = 0.22; lp.type = "lowpass"; lp.frequency.value = 2800;
+  master.connect(c.destination); master.connect(dly); dly.connect(lp).connect(fb).connect(dly); lp.connect(wet).connect(c.destination);
+  return (bus = master);
+}
+const soundOn = () => localStorage.getItem("ff-sound") !== "off";
+function tone(c, freq, at, dur, { type = "sine", gain = 0.05, to = null } = {}) {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, at);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, at + dur);
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(out(c)); o.start(at); o.stop(at + dur + 0.05);
+}
+function air(c, at, dur, { from = 1800, to = 500, gain = 0.012 } = {}) {
+  const n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = buf; f.type = "bandpass"; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(to, at + dur);
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(f).connect(g).connect(out(c)); src.start(at);
+}
+// Notas de la escala de Do (campanitas suaves tipo marimba de cristal).
+const sfx = {
+  create(c, t) { tone(c, 659, t, 0.35, { gain: 0.045 }); tone(c, 988, t + 0.08, 0.5, { gain: 0.04 }); tone(c, 1319, t + 0.16, 0.6, { gain: 0.022 }); },
+  trash(c, t) { air(c, t, 0.3, { from: 1400, to: 400, gain: 0.01 }); tone(c, 523, t + 0.05, 0.28, { gain: 0.04, to: 392 }); tone(c, 392, t + 0.16, 0.35, { gain: 0.035, to: 330 }); },
+  purge(c, t) { air(c, t, 0.25, { from: 2200, to: 700, gain: 0.008 }); tone(c, 440, t, 0.3, { type: "triangle", gain: 0.035 }); tone(c, 330, t + 0.12, 0.35, { type: "triangle", gain: 0.035 }); tone(c, 220, t + 0.24, 0.55, { type: "triangle", gain: 0.03, to: 196 }); },
+  restore(c, t) { tone(c, 523, t, 0.3, { gain: 0.04 }); tone(c, 784, t + 0.08, 0.45, { gain: 0.04 }); tone(c, 1047, t + 0.16, 0.55, { gain: 0.02 }); },
+};
+window.ffSfx = sfx; // para exportarlos y escucharlos
+const play = (k) => { if (!soundOn()) return; try { const c = ctx(); sfx[k](c, c.currentTime + 0.01); } catch {} };
+
 /** Chispas ámbar que salen de un punto (fuegos de confeti, una sola vez). */
 function sparks(el, n = 14, colors = ["#f5a623", "#e2951b", "#fbbf24", "#fde68a", "#b45309"]) {
   const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -752,6 +793,7 @@ window.ffAct = async (form, closeAsk) => {
   if (form.classList.contains("del")) {
     // a la papelera: se va con chispas y reaparece, apagada, en «Papelera»
     const title = item.querySelector(".ttl").textContent, doc = form.querySelector("input[name=doc]").value;
+    play("trash");
     const settle = await vanish(item, ["#d9cfbf", "#e2951b", "#857d72", "#f5a623", "#c7bba6"]);
     let fresh = null;
     if (!pro && mainGrid().querySelectorAll(".slot").length < MAX_FREE) {
@@ -768,11 +810,13 @@ window.ffAct = async (form, closeAsk) => {
     sec.querySelector(".tgrid").prepend(t);
     animate(t, { y: [-60, 6, 0], opacity: [0, 1, 1], scale: [0.6, 1.05, 1], rotate: [10, -3, 0] }, { duration: 0.7, delay: 0.25, ease: [0.34, 1.4, 0.64, 1] });
   } else if (form.classList.contains("purge")) {
+    setTimeout(() => play("purge"), 420); // con las chispas
     const settle = await vanish(item, ["#b42318", "#f3c5c0", "#857d72", "#e2951b"]);
     settle();
     if (!trashSec().querySelector(".item")) setTimeout(() => animate(trashSec(), { opacity: [1, 0] }, { duration: 0.3 }).finished.then(() => { trashSec().hidden = true; trashSec().style.opacity = ""; }), 350);
   } else {
     // restaurar: sube de la papelera y vuelve a «Mis documentos» al principio, con chispas ámbar
+    play("restore");
     const settle = await vanish(item, ["#fde68a", "#f5a623", "#e2951b", "#fbbf24"]);
     settle();
     if (!trashSec().querySelector(".item")) trashSec().hidden = true;
@@ -812,6 +856,7 @@ function wireSlot(f) {
     await animate(sheet, { y: [-90, 8, 0], opacity: [0, 1, 1], rotate: [-10, 2, 0] }, { duration: 0.5, ease: [0.34, 1.4, 0.64, 1] }).finished;
     animate(folder, { scale: [1, 1.16, 0.94, 1], y: [0, -6, 0, 0] }, { duration: 0.5 });
     sparks(folder, 18);
+    play("create");
     setTimeout(() => f.requestSubmit(), 420);
   });
 }
