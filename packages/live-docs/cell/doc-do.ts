@@ -147,6 +147,7 @@ export class Docs extends DurableObject<Env> {
     for (const c of this.db.select().from(yclients).where(eq(yclients.doc, id)).all()) clients.set(c.client, { who: c.who, name: c.name, via: c.via as Via });
     const last = this.db.select({ hash: edits.hash }).from(edits).where(eq(edits.doc, id)).orderBy(desc(edits.seq)).limit(1).get();
     const n = last ? (this.db.select({ n: count() }).from(edits).where(eq(edits.doc, id)).get()?.n ?? 0) : 0;
+    this.thinCheckpoints(id);
     room = { doc, awareness, conns: new Map(), clients, lastHash: last?.hash ?? "", sinceCheckpoint: n % CHECKPOINT_EVERY, text: textOf(doc) };
     const r = room;
     // Documentos de antes de la bitácora: su contenido entra como un primer eslabón «importado».
@@ -271,7 +272,19 @@ export class Docs extends DurableObject<Env> {
       const seq = this.db.select({ seq: max(edits.seq) }).from(edits).where(eq(edits.doc, id)).get()?.seq ?? 0;
       const state = Y.encodeStateAsUpdateV2(room.doc);
       this.db.insert(checkpoints).values({ doc: id, seq, state }).onConflictDoUpdate({ target: [checkpoints.doc, checkpoints.seq], set: { state } }).run();
+      this.thinCheckpoints(id);
     }
+  }
+
+  /**
+   * Los checkpoints sólo aceleran el historial (desde el más cercano se repiten las ediciones de la bitácora),
+   * así que se adelgazan como el historial de Google Docs: los 10 más recientes y, antes, uno por día.
+   */
+  private thinCheckpoints(id: string) {
+    this.db.run(sql`DELETE FROM checkpoints WHERE doc = ${id}
+      AND seq NOT IN (SELECT seq FROM checkpoints WHERE doc = ${id} ORDER BY seq DESC LIMIT 10)
+      AND seq NOT IN (SELECT max(c.seq) FROM checkpoints c JOIN edits e ON e.doc = c.doc AND e.seq = c.seq
+                      WHERE c.doc = ${id} GROUP BY date(e.at / 1000, 'unixepoch'))`);
   }
 
   /**
