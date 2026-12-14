@@ -500,6 +500,7 @@ export default [
     route("live-docs/team-invite", "routes/api/v2/live-docs-team-invite.ts"),
     route("live-docs/alert", "routes/api/v2/live-docs-alert.ts"),
     route("live-docs/notify", "routes/api/v2/live-docs-notify.ts"),
+    route("live-docs/mail", "routes/api/v2/live-docs-mail.ts"),
     route("live-docs/purge", "routes/api/v2/live-docs-purge.ts"),
     route("live-docs/export", "routes/api/v2/live-docs-export.ts"),
     route("live-docs/upload", "routes/api/v2/live-docs-upload.ts"),
