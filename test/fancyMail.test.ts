@@ -85,3 +85,13 @@ describe("plantilla de marca de FancyFiles", () => {
     expect(inviteHtml(invite(), { art: `${O}/og/tpl-cotizacion.jpg` })).toContain(`${O}/og/tpl-cotizacion.jpg`);
   });
 });
+
+describe("texto por rol", () => {
+  it("quien sólo ve no lee que escribirá", () => {
+    const v = inviteHtml(invite({ role: "view" }));
+    expect(v).not.toContain("escribas");
+    expect(v).toContain("entrará como tú");
+    expect(inviteHtml(invite({ role: "comment" }))).toContain("comentará como tú");
+    expect(inviteHtml(invite({ role: "edit" }))).toContain("escribirá como tú");
+  });
+});

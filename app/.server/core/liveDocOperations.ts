@@ -131,9 +131,20 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 /** Etiqueta ámbar del correo según el rol de la invitación. */
 const ROLE_KICKER: Record<LiveDocInvite["role"], string> = { edit: "Llenar juntos", comment: "Comentar", view: "Ver" };
 const ROLE_LEDE: Record<LiveDocInvite["role"], string> = {
-  edit: "es un documento en vivo, lo editan juntos en tiempo real.",
-  comment: "es un documento en vivo: puedes dejar comentarios en cualquier parte y verlos responder en tiempo real.",
-  view: "es un documento en vivo: lo ves cambiar en tiempo real.",
+  edit: "Es un documento en vivo: lo llenan juntos en tiempo real.",
+  comment: "Es un documento en vivo: puedes dejar comentarios en cualquier parte y ver las respuestas en tiempo real.",
+  view: "Es un documento en vivo: lo ves cambiar en tiempo real.",
+};
+/** Qué queda a tu nombre con esta liga (quien sólo ve no escribe nada). */
+const ROLE_OWN: Record<LiveDocInvite["role"], string> = {
+  edit: "todo lo que escribas queda a tu nombre, con fecha y hora.",
+  comment: "cada comentario queda a tu nombre, con fecha y hora.",
+  view: "entras con tu nombre.",
+};
+const ROLE_FWD: Record<LiveDocInvite["role"], string> = {
+  edit: "quien la abra escribirá como tú",
+  comment: "quien la abra comentará como tú",
+  view: "quien la abra entrará como tú",
 };
 
 /** Lo que manda la célula para vestir el correo: foto o color de quien invita y la portada. */
@@ -143,16 +154,17 @@ export type MailExtras = { who?: { avatar?: string; color?: string }; art?: stri
 export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
   const until = new Date(i.expiresAt).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
   const origin = new URL(i.url).origin;
-  const hello = i.name ? `Hola ${i.name}: ` : "";
+  const hello = i.name ? `Hola ${i.name}. ` : "";
+  const role = ROLE_KICKER[i.role] ? i.role : "edit";
   return fancyMail({
     preheader: `${i.from} te invitó a «${i.title}»`,
     art: x.art || `${origin}/og/doc.jpg`,
     who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: "te invitó a" },
-    kicker: ROLE_KICKER[i.role] ?? ROLE_KICKER.edit,
+    kicker: ROLE_KICKER[role],
     title: i.title,
-    body: para(h`${hello}${ROLE_LEDE[i.role] ?? ROLE_LEDE.edit} Esta liga es ${strong("sólo tuya")}: todo lo que escribas queda a tu nombre, con fecha y hora.`, true),
+    body: para(h`${hello}${ROLE_LEDE[role]} Esta liga es ${strong("sólo tuya")}: ${ROLE_OWN[role]}`, true),
     cta: { label: "Abrir el documento", url: i.url },
-    foot: `No la reenvíes: quien la abra escribirá como tú. Vence el ${until}. Si no esperabas este correo, ignóralo.`,
+    foot: `No la reenvíes: ${ROLE_FWD[role]}. Vence el ${until}. Si no esperabas este correo, ignóralo.`,
   });
 }
 
