@@ -882,17 +882,41 @@ document.addEventListener("submit", (e) => {
   e.preventDefault(); f.querySelector("button").disabled = true; window.ffAct(f);
 });
 
-// Abrir un documento: su carpeta se vuelve la hoja del editor (View Transitions entre páginas).
-document.addEventListener("click", (e) => {
+// Abrir un documento: la hoja sale de su carpeta y esa hoja se vuelve la del editor (View Transitions).
+function pullSheet(folder) {
+  const sheet = document.createElement("span");
+  sheet.className = "drop-sheet";
+  folder.insertBefore(sheet, folder.querySelector(".stage"));
+  animate(folder, { scale: [1, 0.95, 1.03, 1] }, { duration: 0.42 });
+  animate(sheet, { y: [6, -58], scale: [1, 1.12], rotate: [0, -3], opacity: [0.6, 1] }, { duration: 0.36, ease: [0.3, 1.3, 0.5, 1] });
+  return sheet;
+}
+function nameFor(sheet, ttl) {
+  document.querySelectorAll(".folder, .ttl, .drop-sheet").forEach((x) => (x.style.viewTransitionName = ""));
+  sheet.style.viewTransitionName = "doc";
+  ttl.style.viewTransitionName = "doc-title"; // su nombre vuela y se vuelve el título
+}
+document.addEventListener("click", async (e) => {
   const a = e.target.closest && e.target.closest("a.card");
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-  document.querySelectorAll(".folder, .ttl").forEach((x) => (x.style.viewTransitionName = ""));
-  a.querySelector(".folder").style.viewTransitionName = "doc";
-  a.querySelector(".ttl").style.viewTransitionName = "doc-title"; // su nombre vuela y se vuelve el título
+  if (reduce || !document.startViewTransition) {
+    nameFor(a.querySelector(".folder"), a.querySelector(".ttl"));
+    return;
+  }
+  e.preventDefault();
+  if (a.dataset.go) return;
+  a.dataset.go = "1";
+  play("restore");
+  nameFor(pullSheet(a.querySelector(".folder")), a.querySelector(".ttl"));
+  // La página se pide mientras la hoja sale: el servidor tarda lo mismo que la animación.
+  setTimeout(() => (location.href = a.href), 220);
 });
 // Al volver con «atrás» (bfcache), ninguna carpeta se queda con el nombre.
 addEventListener("pageshow", (e) => {
   document.querySelectorAll(".folder, .ttl").forEach((x) => (x.style.viewTransitionName = ""));
+  // Al volver, la hoja que salió de la carpeta se guarda de nuevo.
+  document.querySelectorAll("a.card .drop-sheet").forEach((x) => x.remove());
+  document.querySelectorAll("a.card[data-go]").forEach((x) => delete x.dataset.go);
   // De regreso desde el bfcache, la carpeta de «nuevo» no se queda muerta en «Creando…».
   if (e.persisted) document.querySelectorAll(".slot").forEach((f) => {
     if (!f.dataset.go) return;
@@ -920,9 +944,11 @@ function wireSlot(f) {
     animate(folder, { scale: [1, 1.16, 0.94, 1], y: [0, -6, 0, 0] }, { duration: 0.5 });
     sparks(folder, 18);
     play("create");
-    folder.style.viewTransitionName = "doc"; // la carpeta nueva se abre en la hoja del editor
-    f.querySelector(".ttl").style.viewTransitionName = "doc-title";
-    setTimeout(() => f.requestSubmit(), 420);
+    // la hoja vuelve a salir y es la que se vuelve el editor
+    await new Promise((r) => setTimeout(r, 380));
+    await animate(sheet, { y: [0, -58], scale: [1, 1.12], rotate: [0, -3] }, { duration: 0.36, ease: [0.3, 1.3, 0.5, 1] }).finished;
+    nameFor(sheet, f.querySelector(".ttl"));
+    f.requestSubmit();
   });
 }
 document.querySelectorAll(".slot").forEach(wireSlot);
