@@ -26,9 +26,14 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
   ::view-transition-old(root) { animation: .55s cubic-bezier(.4,0,.6,1) both vt-out; }
   ::view-transition-new(root) { animation: .42s cubic-bezier(.2,.9,.3,1) .38s both vt-in; }
   ::view-transition-group(doc) { animation-duration: .7s; animation-timing-function: cubic-bezier(.3,1.18,.45,1); }
-  ::view-transition-old(doc) { animation: .12s ease-out both vt-fade; }
+  ::view-transition-old(doc) { animation: .28s ease-out both vt-fade; }
   ::view-transition-new(doc) { animation: .7s cubic-bezier(.3,1,.4,1) both vt-sheet; }
-  @keyframes vt-sheet { 0% { opacity:0; border-radius:22px; box-shadow:0 30px 80px rgba(22,19,15,.22); } 18% { opacity:1; } 75% { border-radius:22px; box-shadow:0 30px 80px rgba(22,19,15,.18); } 100% { opacity:1; border-radius:0; box-shadow:0 0 0 rgba(22,19,15,0); } }
+  /* La hoja chica crece recortada en su propia caja (sin estirarse): la página se ve desde arriba. */
+  ::view-transition-group(doc) { border-radius:16px; box-shadow:0 30px 80px rgba(22,19,15,.2); }
+  ::view-transition-image-pair(doc) { overflow:clip; border-radius:16px; animation: .7s cubic-bezier(.3,1,.4,1) both vt-corner; }
+  ::view-transition-old(doc), ::view-transition-new(doc) { width:100%; height:100%; object-fit:cover; object-position:top; }
+  @keyframes vt-corner { 0%, 75% { border-radius:16px; } 100% { border-radius:0; } }
+  @keyframes vt-sheet { 0% { opacity:0; } 30% { opacity:1; } 100% { opacity:1; } }
   @keyframes vt-out { to { opacity:0; transform:scale(.965); filter:blur(8px); } }
   @keyframes vt-in { from { opacity:0; transform:translateY(22px) scale(.985); } }
   @keyframes vt-fade { to { opacity:0; } }

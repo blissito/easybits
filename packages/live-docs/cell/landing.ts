@@ -884,11 +884,12 @@ document.addEventListener("submit", (e) => {
 
 // Abrir un documento: la hoja sale de su carpeta y esa hoja se vuelve la del editor (View Transitions).
 function pullSheet(folder) {
-  const sheet = document.createElement("span");
-  sheet.className = "drop-sheet";
-  folder.insertBefore(sheet, folder.querySelector(".stage"));
+  // La misma hoja que ya se asoma dentro de la carpeta (no una copia) sale hacia arriba.
+  const sheet = folder.querySelector(".inside");
+  sheet.style.transition = "none";
+  sheet.style.opacity = "1";
   animate(folder, { scale: [1, 0.95, 1.03, 1] }, { duration: 0.42 });
-  animate(sheet, { y: [6, -58], scale: [1, 1.12], rotate: [0, -3], opacity: [0.6, 1] }, { duration: 0.36, ease: [0.3, 1.3, 0.5, 1] });
+  animate(sheet, { y: [-10, -62] }, { duration: 0.34, ease: [0.3, 1.3, 0.5, 1] });
   return sheet;
 }
 function nameFor(sheet, ttl) {
@@ -915,7 +916,7 @@ document.addEventListener("click", async (e) => {
 addEventListener("pageshow", (e) => {
   document.querySelectorAll(".folder, .ttl").forEach((x) => (x.style.viewTransitionName = ""));
   // Al volver, la hoja que salió de la carpeta se guarda de nuevo.
-  document.querySelectorAll("a.card .drop-sheet").forEach((x) => x.remove());
+  document.querySelectorAll("a.card .inside").forEach((x) => { x.style.transform = ""; x.style.opacity = ""; x.style.transition = ""; x.style.viewTransitionName = ""; });
   document.querySelectorAll("a.card[data-go]").forEach((x) => delete x.dataset.go);
   // De regreso desde el bfcache, la carpeta de «nuevo» no se queda muerta en «Creando…».
   if (e.persisted) document.querySelectorAll(".slot").forEach((f) => {
