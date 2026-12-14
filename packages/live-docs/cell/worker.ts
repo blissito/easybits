@@ -292,6 +292,11 @@ const app = {
         await userTrash(j.trashedAt);
         out = { ok: true, ...j };
       } else if (p === "/docs/restore") {
+        // Restaurar ocupa un lugar: en el plan gratis, sólo si queda alguno (si no, Pro).
+        if (!canCreate(await effectivePlan(env, s.u))) {
+          if (wantsJson) return json({ error: "Ya usas tus documentos gratis", code: "limit" }, 402);
+          return Response.redirect(`${publicOrigin(url)}/plan?limite=1`, 303);
+        }
         const r = await toDo(env, `/trash?id=${doc}`, t, req, { method: "DELETE" });
         if (!r.ok) return json({ error: "no se pudo restaurar" }, 502);
         await userTrash(null);

@@ -751,7 +751,10 @@ function flip(before) {
   for (const [e, a] of before) {
     if (!e.isConnected) continue;
     const b = e.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
-    if (dx || dy) animate(e, { x: [dx, 0], y: [dy, 0] }, { type: "spring", bounce: 0.35, duration: 0.7 });
+    if (!dx && !dy) continue;
+    // La inversa se pone YA (mismo cuadro); si se deja a Motion, se pinta un cuadro en el lugar final (salto).
+    e.style.transform = "translateX(" + dx + "px) translateY(" + dy + "px)";
+    animate(e, { x: [dx, 0], y: [dy, 0] }, { type: "spring", bounce: 0.35, duration: 0.7 });
   }
 }
 
@@ -759,8 +762,9 @@ const folderHtml = () => document.getElementById("folderTpl").innerHTML;
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const post = async (form) => {
   const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { accept: "application/json" } }).catch(() => null);
-  const j = res && res.ok ? await res.json().catch(() => null) : null;
-  return j && j.ok ? j : null;
+  const j = res ? await res.json().catch(() => null) : null;
+  if (res && res.status === 402 && j) return j; // límite del plan gratis
+  return res && res.ok && j && j.ok ? j : null;
 };
 const mainGrid = () => document.querySelector(".grid:not(.tgrid)");
 const trashSec = () => document.querySelector("section.trash");
@@ -783,10 +787,23 @@ async function vanish(item, colors) {
   item.remove();
   return () => flip(before);
 }
-const popIn = (el, delay = 0.1) => animate(el, { scale: [0, 1.12, 0.96, 1], opacity: [0, 1, 1, 1], rotate: [-12, 4, 0, 0] }, { duration: 0.75, delay, ease: [0.34, 1.56, 0.64, 1] });
+/** Con delay, Motion no aplica el primer cuadro hasta que empieza: lo escondemos ya para que no parpadee. */
+const hideNow = (el, transform) => { el.style.opacity = "0"; el.style.transform = transform; };
+const popIn = (el, delay = 0.1) => (hideNow(el, "scale(0) rotate(-12deg)"), animate(el, { scale: [0, 1.12, 0.96, 1], opacity: [0, 1, 1, 1], rotate: [-12, 4, 0, 0] }, { duration: 0.75, delay, ease: [0.34, 1.56, 0.64, 1] }));
+
+/** Plan gratis sin lugares: restaurar abre «Pásate a Pro» (con un temblor del pill que avisa por qué). */
+const atLimit = () => !pro && !mainGrid()?.querySelector(".slot");
+function askPro() {
+  const pill = document.querySelector(".plan[data-left]");
+  if (pill) animate(pill, { x: [0, -6, 6, -4, 4, 0] }, { duration: 0.4 });
+  const d = document.getElementById("proDlg");
+  if (d) setTimeout(() => d.showModal(), 250); else location.href = "/plan?limite=1";
+}
 
 window.ffAct = async (form, closeAsk) => {
+  if (form.classList.contains("restore") && atLimit()) { form.querySelector("button").disabled = false; return askPro(); }
   const j = await post(form);
+  if (j && j.code === "limit") { form.querySelector("button").disabled = false; return askPro(); }
   if (!j) { closeAsk && closeAsk(); form.dataset.ok = "1"; form.requestSubmit(); return; } // que el servidor diga el error
   closeAsk && closeAsk();
   if (reduce) return location.reload();
@@ -805,11 +822,15 @@ window.ffAct = async (form, closeAsk) => {
     settle();
     if (fresh) { popIn(fresh, 0.15); setTimeout(() => sparks(fresh.querySelector(".folder"), 10), 380); }
     pillBy(+1);
-    const sec = trashSec(); sec.hidden = false;
+    const sec = trashSec();
+    if (sec.hidden) { sec.hidden = false; hideNow(sec, "translateY(16px)"); animate(sec, { opacity: [0, 1], y: [16, 0] }, { duration: 0.45, ease: "easeOut" }); }
     const t = document.createElement("div");
     t.className = "item trashed"; t.dataset.doc = doc;
     t.innerHTML = '<div class="card">' + folderHtml() + '<span class="ttl">' + esc(title) + '</span><span class="when">Se borra en 7 días</span><span class="tacts"><form method="post" action="/docs/restore" class="restore"><input type="hidden" name="doc" value="' + esc(doc) + '"><button type="submit">Restaurar</button></form><form method="post" action="/docs/purge" class="purge" data-title="' + esc(title) + '"><input type="hidden" name="doc" value="' + esc(doc) + '"><button type="submit">Eliminar</button></form></span></div>';
+    const tb = new Map([...sec.querySelector(".tgrid").children].map((e) => [e, e.getBoundingClientRect()]));
     sec.querySelector(".tgrid").prepend(t);
+    flip(tb);
+    hideNow(t, "translateY(-60px) scale(.6) rotate(10deg)");
     animate(t, { y: [-60, 6, 0], opacity: [0, 1, 1], scale: [0.6, 1.05, 1], rotate: [10, -3, 0] }, { duration: 0.7, delay: 0.25, ease: [0.34, 1.4, 0.64, 1] });
   } else if (form.classList.contains("purge")) {
     setTimeout(() => play("purge"), 420); // con las chispas
@@ -821,7 +842,7 @@ window.ffAct = async (form, closeAsk) => {
     play("restore");
     const settle = await vanish(item, ["#fde68a", "#f5a623", "#e2951b", "#fbbf24"]);
     settle();
-    if (!trashSec().querySelector(".item")) trashSec().hidden = true;
+    if (!trashSec().querySelector(".item")) animate(trashSec(), { opacity: [1, 0] }, { duration: 0.3 }).finished.then(() => { trashSec().hidden = true; trashSec().style.opacity = ""; });
     const g = mainGrid();
     const slot = g.querySelector(".slot:last-of-type");
     const card = document.createElement("div");
