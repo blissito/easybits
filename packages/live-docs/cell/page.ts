@@ -31,7 +31,10 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
   @keyframes vt-show { from { opacity:0; } }
   @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
   #sheet { view-transition-name: doc; }
-  .crumb .home { view-transition-name: brand; }
+  #title { view-transition-name: doc-title; } .crumb .home { view-transition-name: brand; }
+  ::view-transition-group(doc-title) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3,1.25,.45,1); }
+  ::view-transition-old(doc-title), ::view-transition-new(doc-title) { height:100%; width:auto; }
+  ::view-transition-old(doc-title) { animation: .16s ease-out both vt-fade; } ::view-transition-new(doc-title) { animation: .3s ease-out .1s both vt-show; }
   ::view-transition-group(brand) { animation-duration: .5s; }
   .ssr { pointer-events:none; }
   * { box-sizing:border-box; } [hidden] { display:none !important; }
@@ -405,19 +408,24 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
 // entra en cascada (sube, aparece y se enfoca) y la barra baja. Sin transición (carga directa), la misma
 // cascada más corta. Con «reducir movimiento», nada.
 (function () {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  var ran = false;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { window.__ffRevealed = Promise.resolve(); return; }
+  var ran = false, done;
+  // El editor en vivo espera a que acabe la cascada para tomar el lugar de la copia (si no, su texto
+  // aparece de golpe a media animación).
+  window.__ffRevealed = new Promise(function (r) { done = r; });
+  setTimeout(function () { done(); }, 3000);
   function cascade(delay) {
     if (ran) return; ran = true;
     var body = document.getElementById("ssr") || document.querySelector("#editor .tiptap");
-    var items = [document.getElementById("title"), document.getElementById("byline")].filter(Boolean).concat([].slice.call(body ? body.children : [], 0, 14));
+    var items = [document.getElementById("byline")].filter(Boolean).concat([].slice.call(body ? body.children : [], 0, 14));
     var bar = [].slice.call(document.querySelectorAll("header .bar > *"));
     bar.forEach(function (el, i) { el.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: delay + i * 30, easing: "cubic-bezier(.2,.9,.3,1.1)", fill: "backwards" }); });
     var tb = document.querySelector(".toolbar");
     if (tb) tb.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 380, delay: delay + 80, easing: "ease-out", fill: "backwards" });
-    items.forEach(function (el, i) {
-      el.animate([{ opacity: 0, transform: "translateY(14px)", filter: "blur(5px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], { duration: 520, delay: delay + 120 + i * 45, easing: "cubic-bezier(.2,.9,.3,1.04)", fill: "backwards" });
+    var anims = items.map(function (el, i) {
+      return el.animate([{ opacity: 0, transform: "translateY(14px)", filter: "blur(5px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], { duration: 520, delay: delay + 120 + i * 45, easing: "cubic-bezier(.2,.9,.3,1.04)", fill: "backwards" });
     });
+    Promise.all(anims.map(function (a) { return a.finished; })).then(done, done);
   }
   addEventListener("pagereveal", function (e) {
     if (e.viewTransition) e.viewTransition.ready.then(function () { cascade(260); }, function () { cascade(0); });

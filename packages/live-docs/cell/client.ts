@@ -593,7 +593,8 @@ async function main() {
     $("loading")?.remove();
     // La copia del servidor (primer cuadro) se cambia por el editor vivo en el mismo cuadro: se ven iguales.
     const ssr = document.getElementById("ssr");
-    if (ssr) requestAnimationFrame(() => { $("editor").hidden = false; ssr.remove(); });
+    const reveal = (window as unknown as { __ffRevealed?: Promise<unknown> }).__ffRevealed ?? Promise.resolve();
+    if (ssr) reveal.then(() => requestAnimationFrame(() => { $("editor").hidden = false; ssr.remove(); }));
     else $("editor").hidden = false;
   });
 
