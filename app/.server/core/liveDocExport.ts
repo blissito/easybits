@@ -62,7 +62,11 @@ const imageAllowed = (src: string) => {
  * Incrusta como data URL las imágenes permitidas (máx. 20, 10 MB c/u) y cambia las demás por su texto
  * alterno: ni Word ni el navegador del servidor descargan nada de un origen que puso el documento.
  */
-export async function inlineImages(html: string, allowed: (src: string) => boolean = imageAllowed): Promise<string> {
+/**
+ * `resolved`: imágenes privadas del documento (`<app>/f/<doc>/<archivo>`) → liga firmada para leerlas.
+ * Sólo las que resolvió EasyBits a partir del dueño del documento; nunca una liga que puso el documento.
+ */
+export async function inlineImages(html: string, allowed: (src: string) => boolean = imageAllowed, resolved: Record<string, string> = {}): Promise<string> {
   const found = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
   const cache = new Map<string, string | null>();
   let n = 0;
@@ -70,8 +74,9 @@ export async function inlineImages(html: string, allowed: (src: string) => boole
     const src = (tag.match(/\ssrc="([^"]*)"/) || [])[1]?.replace(/&amp;/g, "&") || "";
     if (!cache.has(src)) {
       let data: string | null = null;
-      if (allowed(src) && n++ < 20) {
-        const r = await fetch(src, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      const via = resolved[src];
+      if ((via || allowed(src)) && n++ < 20) {
+        const r = await fetch(via || src, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
         const type = r?.headers.get("content-type")?.split(";")[0] || "";
         if (r?.ok && type.startsWith("image/")) {
           const buf = Buffer.from(await r.arrayBuffer());
@@ -208,7 +213,7 @@ export interface ExportBrand { text: string; url?: string }
 export async function exportLiveDoc(
   doc: { title: string; markdown: string },
   format: ExportFormat,
-  opts: { brand?: ExportBrand } = {},
+  opts: { brand?: ExportBrand; images?: Record<string, string> } = {},
 ): Promise<ExportedFile> {
   const brand = opts.brand;
   const brandLabel = brand ? `${brand.text}${brand.url ? ` · ${brand.url.replace(/^https:\/\//, "")}` : ""}` : "";
@@ -235,7 +240,7 @@ export async function exportLiveDoc(
     }
     return done(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
   }
-  let html = await inlineImages(await docHtml(title, markdown));
+  let html = await inlineImages(await docHtml(title, markdown), undefined, opts.images);
   // Marca de agua (plan gratis de la app que exporta): en Word, un renglón final; en PDF, el pie de cada página.
   if (brand && format === "docx")
     html = html.replace("</body>", `<p style="color:#9ca3af;font-size:9pt">${esc(brand.text)}${brand.url ? ` · <a href="${esc(brand.url)}">${esc(brand.url.replace(/^https:\/\//, ""))}</a>` : ""}</p></body>`);

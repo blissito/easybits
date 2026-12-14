@@ -36,6 +36,25 @@ describe("inlineImages", () => {
     const out = await inlineImages('<p>a</p><img src="https://169.254.169.254/x.png" alt="Logo">', () => false);
     expect(out).toBe("<p>a</p><em>[Logo]</em>");
   });
+
+  it("incrusta una imagen privada del documento leyendo su liga firmada, no la del documento", async () => {
+    const { inlineImages } = await import("~/.server/core/liveDocExport");
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+    const seen: string[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => {
+      seen.push(String(u));
+      return new Response(png, { headers: { "content-type": "image/png" } });
+    }) as typeof fetch;
+    try {
+      const src = "https://fancyfiles.app/f/abc123/0123456789abcdef01234567";
+      const out = await inlineImages(`<img src="${src}" alt="Firma">`, () => false, { [src]: "https://privado.example/firmada?x=1" });
+      expect(seen).toEqual(["https://privado.example/firmada?x=1"]);
+      expect(out).toContain('src="data:image/png;base64,');
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
 });
 
 describe("imageTypeOf", () => {

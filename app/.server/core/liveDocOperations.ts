@@ -80,7 +80,7 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
     invite: sendInvite,
     // El archivo lleva el contenido del documento: privado, liga firmada de 24 h.
     exportDoc: async (doc, format) => {
-      const f = await exportLiveDoc(doc, format);
+      const f = await exportLiveDoc(doc, format, { images: await imagesOf(doc) });
       const stored = await storeRender(ctx, f.bytes, f.contentType, doc.title, f.ext, { access: "private" });
       return { filename: f.filename, ...stored };
     },
@@ -115,7 +115,7 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
     download: scoped("READ", async (ref: string, format: string) => {
       if (!isExportFormat(format)) throw bad("format: pdf | docx | xlsx | csv");
       const doc = await service.get(ref);
-      return exportLiveDoc({ title: doc.title, markdown: doc.markdown ?? "" }, format);
+      return exportLiveDoc({ title: doc.title, markdown: doc.markdown ?? "" }, format, { images: await imagesOf(doc) });
     }),
     inviteToDoc: scoped("WRITE", service.inviteToDoc),
     schedule: scoped("WRITE", service.schedule),
@@ -160,7 +160,8 @@ export async function exportFromCell(rawBody: string, signature: string | null) 
   const snap = await liveDocsClient().get(d.cellDocId);
   // `brand`: la app pide marca de agua (p. ej. FancyFiles en su plan gratis); la decide la app, no EasyBits.
   const brand = b.brand?.text ? { text: String(b.brand.text).slice(0, 60), url: /^https:\/\//.test(String(b.brand.url)) ? String(b.brand.url).slice(0, 120) : undefined } : undefined;
-  return exportLiveDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, b.format as ExportFormat, { brand });
+  const markdown = snap.markdown ?? "";
+  return exportLiveDoc({ title: snap.title || d.title, markdown }, b.format as ExportFormat, { brand, images: await privateImages(d, markdown) });
 }
 
 /**
@@ -224,8 +225,111 @@ export async function uploadFromCell(bytes: Buffer, metaRaw: string | null, sign
   const d = await cellDoc(String(m.doc));
   const ctx = await ownerContext(d.ownerId);
   if (!ctx) throw bad("Dueño no encontrado", 404);
-  const { url, fileId } = await storeRender(ctx, bytes, m.type, `doc-${d.cellDocId}-${String(m.name || "imagen")}`, ext);
-  return { url, fileId };
+  // 🔒 Privada (14-dic-2026): en contratos van firmas, INE y comprobantes. La célula la sirve en
+  // `fancyfiles.app/f/<doc>/<fileId>` sólo a quien tiene acceso al documento (pide la liga firmada abajo).
+  const { url, fileId } = await storeRender(ctx, bytes, m.type, `doc-${d.cellDocId}-${String(m.name || "imagen")}`, ext, { access: "private" });
+  return { url, fileId, private: true };
+}
+
+/** Igual que `privateImages`, a partir de lo que regresa el servicio (`docId` = id del documento en la célula). */
+async function imagesOf(doc: { docId?: string; markdown?: string | null }): Promise<Record<string, string>> {
+  if (!doc.docId || !doc.markdown?.includes("/f/")) return {};
+  const d = await cellDoc(doc.docId).catch(() => null);
+  return d ? privateImages(d, doc.markdown) : {};
+}
+
+/** Imágenes privadas que usa el markdown (`https://<app>/f/<doc>/<fileId>`) → liga firmada de 10 min. */
+export async function privateImages(d: LiveDoc, markdown: string): Promise<Record<string, string>> {
+  const re = new RegExp(`https://[\\w.-]+/f/${d.cellDocId}/([a-f0-9]{24})`, "g");
+  const found = [...new Set([...markdown.matchAll(re)].map((m) => m[0]))].slice(0, 40);
+  if (!found.length) return {};
+  const ctx = await ownerContext(d.ownerId);
+  if (!ctx) return {};
+  const out: Record<string, string> = {};
+  for (const url of found) {
+    const f = await docFile(d, url.slice(-24));
+    if (f) out[url] = await readUrl(ctx, f, 600);
+  }
+  return out;
+}
+
+/** Archivo de la cuenta dueña que pertenece a ESTE documento (lo subió su editor o la migración). */
+async function docFile(d: LiveDoc, fileId: string) {
+  if (!/^[a-f0-9]{24}$/.test(fileId)) return null;
+  const f = await db.file.findFirst({ where: { id: fileId, ownerId: d.ownerId, deletedAt: null } });
+  return f && f.name.startsWith(`doc-${d.cellDocId}-`) ? f : null;
+}
+
+async function readUrl(ctx: AuthContext, f: { storageKey: string; storageProviderId: string | null; access: string; url: string }, ttl: number) {
+  if (f.access === "public" && f.url) return f.url;
+  const { getClientForFile, getReadClientForPlatformFile } = await import("../storage");
+  const client = f.storageProviderId ? await getClientForFile(f.storageProviderId, ctx.user.id) : getReadClientForPlatformFile(f as never);
+  return client.getReadUrl(f.storageKey, ttl);
+}
+
+/**
+ * Ligas firmadas de lectura para imágenes privadas de un documento. La célula ya revisó que quien pide
+ * tiene acceso al documento; aquí se revisa la firma y que cada archivo sea DE ese documento.
+ * `ttl` en segundos: 1 h para verlas en el editor, hasta 7 días para exportar o pasar a un agente.
+ */
+export async function fileUrlsFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { doc: string; files: string[]; ttl?: number; at: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Petición vencida", 401);
+  const ids = [...new Set((Array.isArray(b.files) ? b.files : []).map(String))].slice(0, 100);
+  const ttl = Math.min(7 * 24 * 3600, Math.max(60, Number(b.ttl) || 3600));
+  const d = await cellDoc(String(b.doc));
+  const ctx = await ownerContext(d.ownerId);
+  if (!ctx) throw bad("Dueño no encontrado", 404);
+  const urls: Record<string, string> = {};
+  for (const id of ids) {
+    const f = await docFile(d, id);
+    if (f) urls[id] = await readUrl(ctx, f, ttl);
+  }
+  return { urls, expiresAt: new Date(Date.now() + ttl * 1000).toISOString() };
+}
+
+/**
+ * Migración a imágenes privadas, en dos pasos que pide la célula:
+ *  - copiar (default): copia a privado cada imagen PÚBLICA de la cuenta dueña que usa el documento y regresa
+ *    {url → fileId}; la célula cambia la liga en el documento.
+ *  - `remove: true`: borra de verdad las públicas que subió el editor de ESE documento (`doc-<id>-…`). Se
+ *    corre cuando ningún documento las usa ya. Las que se subieron por otro lado (p. ej. imágenes del blog)
+ *    pueden estar en otros sitios y nunca se borran aquí.
+ */
+export async function privatizeFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { doc: string; urls: string[]; remove?: boolean; at: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Petición vencida", 401);
+  const d = await cellDoc(String(b.doc));
+  const ctx = await ownerContext(d.ownerId);
+  if (!ctx) throw bad("Dueño no encontrado", 404);
+  const urls = [...new Set((Array.isArray(b.urls) ? b.urls : []).map(String))].slice(0, 50);
+  if (b.remove) {
+    const { deleteFile } = await import("./operations");
+    const removed: string[] = [];
+    for (const url of urls) {
+      const f = await db.file.findFirst({ where: { url, ownerId: d.ownerId, access: "public", deletedAt: null } });
+      if (!f || !f.name.startsWith(`doc-${d.cellDocId}-`)) continue;
+      await deleteFile(ctx, f.id, { permanent: true }).then(() => removed.push(f.id)).catch(() => {});
+    }
+    return { removed };
+  }
+  const files: Record<string, string> = {};
+  for (const url of urls) {
+    const f = await db.file.findFirst({ where: { url, ownerId: d.ownerId, deletedAt: null } });
+    if (!f || !IMAGE_EXT[f.contentType]) continue;
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (!res?.ok) continue;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (!bytes.length || bytes.length > 10 * 1024 * 1024 || imageTypeOf(bytes) !== f.contentType) continue;
+    const base = f.name.replace(/\.[a-z0-9]+$/i, "").replace(`doc-${d.cellDocId}-`, "");
+    const { fileId } = await storeRender(ctx, bytes, f.contentType, `doc-${d.cellDocId}-${base}`, IMAGE_EXT[f.contentType], { access: "private" });
+    files[url] = fileId;
+  }
+  return { files };
 }
 
 export async function inviteFromCell(rawBody: string, signature: string | null) {

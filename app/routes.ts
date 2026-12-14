@@ -502,6 +502,8 @@ export default [
     route("live-docs/purge", "routes/api/v2/live-docs-purge.ts"),
     route("live-docs/export", "routes/api/v2/live-docs-export.ts"),
     route("live-docs/upload", "routes/api/v2/live-docs-upload.ts"),
+    route("live-docs/files", "routes/api/v2/live-docs-files.ts"),
+    route("live-docs/privatize", "routes/api/v2/live-docs-privatize.ts"),
     route("live-docs/:id", "routes/api/v2/live-doc.ts", { id: "live-doc" }),
     route("live-docs/:id/:op", "routes/api/v2/live-doc.ts", { id: "live-doc-op" }),
     route("live-docs/:id/:op/:alarmId", "routes/api/v2/live-doc.ts", { id: "live-doc-alarm" }),
