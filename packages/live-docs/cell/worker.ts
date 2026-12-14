@@ -131,11 +131,18 @@ async function newDocFor(env: Env, src: Request, origin: string, s: Session) {
   return ownerLink(env, origin, s, id);
 }
 
+/**
+ * «Compartidos conmigo» vive en la instancia de quien lo RECIBE (user:<hash del correo>), no en un índice
+ * global: así no hay una sola instancia que toquen todas las invitaciones y cada carga de /docs.
+ */
+const sharesBox = async (env: Env, email: string) => userInstance(env, await userKey(email.trim().toLowerCase()));
 /** Anota un documento en «Compartidos conmigo» de un correo (si falla, nada se rompe). */
-const indexShare = (env: Env, b: { email: string; doc: string; via: "invite" | "link"; role?: string; by?: string | null }) =>
-  indexInstance(env)
+const indexShare = async (env: Env, b: { email: string; doc: string; via: "invite" | "link"; role?: string; by?: string | null }) =>
+  (await sharesBox(env, b.email))
     .fetch(new Request("http://do/index/share", { method: "POST", body: JSON.stringify(b) }))
     .catch(() => null);
+const sharesOf = async (env: Env, email: string) =>
+  (await (await sharesBox(env, email)).fetch(new Request(`http://do/index/shares?email=${encodeURIComponent(email)}`))).json();
 
 /**
  * Entrar a un documento con la sesión (como Google Docs): si su correo está invitado, con su liga personal;
@@ -417,7 +424,7 @@ const app = {
     if (om) {
       const s = await session(env, req);
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
-      const { shares: list } = (await (await indexInstance(env).fetch(new Request(`http://do/index/shares?email=${encodeURIComponent(s.email)}`))).json()) as { shares: { doc: string; role: string }[] };
+      const { shares: list } = (await sharesOf(env, s.email)) as { shares: { doc: string; role: string }[] };
       const sh = list.find((x) => x.doc === om[1]);
       const mine = sh ? await sessionTicket(env, req, s, om[1], sh.role === "view" ? "view" : "edit") : null;
       if (!mine) return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
@@ -435,7 +442,7 @@ const app = {
           return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: d.trashedAt ? "" : await ownerLink(env, publicOrigin(url), s, d.doc) };
         }),
       );
-      const { shares: list } = (await (await indexInstance(env).fetch(new Request(`http://do/index/shares?email=${encodeURIComponent(s.email)}`))).json()) as {
+      const { shares: list } = (await sharesOf(env, s.email)) as {
         shares: { doc: string; at: number; by: string | null }[];
       };
       const own = new Set(docs.map((d) => d.doc));
