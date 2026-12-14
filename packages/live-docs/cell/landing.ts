@@ -505,7 +505,8 @@ export function docsHtml(
   .plan.pro { color:#92400e; background:#fef3c7; border-color:#fde68a; font-weight:600; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:14px; }
   .card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:18px 10px 14px; border-radius:16px; border:1px solid transparent; transition:background .25s, border-color .25s; }
-  .card:hover { background:var(--card); border-color:var(--line); }
+  /* Sin tarjeta blanca al pasar: la carpeta que se abre ya es el aviso. Sólo anillo con teclado. */
+  .card:focus { outline:none; } .card:focus-visible { box-shadow:0 0 0 3px rgba(226,149,27,.35); }
   .item { position:relative; } .item .card { height:100%; }
   .del { position:absolute; top:6px; right:6px; margin:0; opacity:0; transition:opacity .2s; }
   .item:hover .del, .del:focus-within { opacity:1; }
@@ -572,7 +573,7 @@ export function docsHtml(
     dialog.pro.closing { animation:down .24s ease-in both; } @keyframes down { to { transform:translateY(100%); } }
   }
   /* Papelera: carpetas apagadas, con sus dos botones */
-  .trashed .card { cursor:default; } .trashed .folder { filter:grayscale(.85) opacity(.7); } .trashed:hover .card { background:var(--card); border-color:var(--line); }
+  .trashed .card { cursor:default; } .trashed .folder { filter:grayscale(.85) opacity(.7); }
   .tacts { display:flex; gap:6px; margin-top:6px; } .tacts form { margin:0; }
   .tacts button { white-space:nowrap; border:1px solid var(--line); background:var(--card); border-radius:999px; padding:.35em .8em; font:500 12.5px Geist, sans-serif; cursor:pointer; color:var(--ink); }
   .tacts .restore button:hover { border-color:#f1d8a8; background:#fffaf0; } .tacts .purge button { color:#b42318; } .tacts .purge button:hover { border-color:#f3c5c0; background:#fff5f4; }
