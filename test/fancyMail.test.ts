@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("~/.server/emails/sendTransactional", () => ({ sendTransactional: async () => ({ messageId: "m" }) }));
 
 const { fancyMail, avatarHtml, h, colorFor, fancySender, safeReplyTo, safeSenderName } = await import("~/.server/emails/fancyMail");
-const { inviteHtml, notifyHtml, teamInviteHtml } = await import("~/.server/core/liveDocOperations");
+const { inviteHtml, notifyHtml, teamInviteHtml, cutWords } = await import("~/.server/core/liveDocOperations");
 
 const O = "https://fancyfiles.app";
 const invite = (over: Record<string, unknown> = {}) => ({
@@ -124,5 +124,36 @@ describe("remitente de FancyFiles", () => {
     expect(safeReplyTo("ana@x.com\r\nBcc: y@z.com")).toBeUndefined();
     expect(safeReplyTo('"a"@x.com')).toBeUndefined();
     expect(safeReplyTo("")).toBeUndefined();
+  });
+
+  describe("invitación que nace de un comentario o con mensaje", () => {
+    it("cita lo resaltado, el comentario con su autor y «Responder» abre el hilo", () => {
+      const html = inviteHtml(invite({ role: "comment", from: "Héctor" }), {
+        comment: { quote: "IVA (16 %) [$0.00]", body: "Revisa el IVA, <b>por favor</b>", thread: "th_abc123xyz" },
+      });
+      expect(html).toContain("te mencionó en un comentario");
+      expect(html).toContain("IVA (16 %) [$0.00]");
+      expect(html).toContain("Revisa el IVA, &lt;b&gt;por favor&lt;/b&gt;");
+      expect(html).toContain(`${O}/d/abc123?t=tok#th_abc123xyz`);
+      expect(html).toContain("Responder");
+      expect(html).not.toContain("<b>por favor</b>");
+    });
+    it("un hilo con forma rara no se pega a la liga", () => {
+      const html = inviteHtml(invite(), { comment: { body: "hola", thread: '"><script>' } });
+      expect(html).toContain(`${O}/d/abc123?t=tok"`);
+      expect(html).not.toContain("<script>");
+    });
+    it("con mensaje desde Compartir: va citado con su avatar; sin mensaje queda igual que antes", () => {
+      const withMsg = inviteHtml(invite({ from: "Héctor" }), { message: "Llénalo antes del viernes" });
+      expect(withMsg).toContain("Llénalo antes del viernes");
+      expect(inviteHtml(invite())).toContain("Es un documento en vivo: lo llenan juntos en tiempo real.");
+    });
+    it("cutWords corta en palabra con «…»", () => {
+      expect(cutWords("corto", 280)).toBe("corto");
+      const long = "palabra ".repeat(60);
+      const c = cutWords(long, 280);
+      expect(c.length).toBeLessThanOrEqual(281);
+      expect(c.endsWith("palabra…")).toBe(true);
+    });
   });
 });

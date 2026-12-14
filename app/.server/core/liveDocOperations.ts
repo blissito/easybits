@@ -154,7 +154,33 @@ const ROLE_FWD: Record<LiveDocInvite["role"], string> = {
 };
 
 /** Lo que manda la célula para vestir el correo: foto o color de quien invita y la portada. */
-export type MailExtras = { who?: { avatar?: string; color?: string }; art?: string; replyTo?: string };
+export type MailExtras = {
+  who?: { avatar?: string; color?: string };
+  art?: string;
+  replyTo?: string;
+  /** La invitación nació de un comentario (`@correo` en un hilo): el texto resaltado, el comentario y su hilo. */
+  comment?: { quote?: string; body: string; thread?: string };
+  /** Mensaje opcional que escribió quien invita desde «Compartir». */
+  message?: string;
+};
+
+/** Corta en palabra y pone «…» (como Google Docs en sus correos de comentarios). */
+export function cutWords(s: string, max: number): string {
+  const t = String(s || "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > max * 0.6 ? cut.slice(0, at) : t.slice(0, max)).replace(/[\s.,;:¡!¿?-]+$/, "")}…`;
+}
+
+/** Lo que dijo alguien, con su avatar: la cita del comentario o del mensaje. */
+function saidBlock(name: string, said: string, x: MailExtras, origin: string, quote?: string): Html {
+  const q = quote ? h`<div style="margin:0 0 12px;padding:2px 0 2px 12px;border-left:3px solid #d9d3c7;color:#857d72;font-size:14px;line-height:1.5">${cutWords(quote, 140)}</div>` : null;
+  return h`<div style="margin:16px 0 0">${q}<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+    <td width="40" valign="top" style="padding:0 12px 0 0;width:40px">${avatarHtml({ name, avatar: x.who?.avatar, color: x.who?.color }, origin)}</td>
+    <td valign="top" style="font-size:15px;line-height:1.55;color:#16130f"><b>${name}</b><br><span style="color:#4a443c">${said}</span></td>
+  </tr></table></div>`;
+}
 
 /** El correo de invitación: la liga personal va SÓLO aquí (nunca regresa a quien invita). */
 export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
@@ -162,6 +188,34 @@ export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
   const origin = new URL(i.url).origin;
   const hello = i.name ? `Hola ${i.name}. ` : "";
   const role = ROLE_NOTE[i.role] ? i.role : "edit";
+  const small = (t: Html | string) => h`<p style="margin:14px 0 0;font-size:13px;line-height:1.5;color:#857d72">${t}</p>`;
+  const foot = `No la reenvíes: ${ROLE_FWD[role]}. Vence el ${until}. Si no esperabas este correo, ignóralo.`;
+  // Nació de un comentario: el correo ES el comentario (lo resaltado, lo que dijo y «Responder» al hilo).
+  if (x.comment?.body) {
+    const thread = /^th_[\w-]{4,40}$/.test(String(x.comment.thread || "")) ? `#${x.comment.thread}` : "";
+    return fancyMail({
+      preheader: `${i.from}: ${cutWords(x.comment.body, 90)}`,
+      art: x.art || `${origin}/og/${ROLE_ART[role]}.jpg`,
+      who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: h`te mencionó en un comentario` },
+      note: ROLE_NOTE[role],
+      title: i.title,
+      body: h`${saidBlock(i.from, cutWords(x.comment.body, 280), x, origin, x.comment.quote)}${small(`Es un documento en vivo: ${ROLE_OWN[role]}`)}`,
+      cta: { label: "Responder", url: `${i.url}${thread}` },
+      foot,
+    });
+  }
+  const message = x.message ? cutWords(x.message, 500) : "";
+  if (message)
+    return fancyMail({
+      preheader: `${i.from}: ${cutWords(message, 90)}`,
+      art: x.art || `${origin}/og/${ROLE_ART[role]}.jpg`,
+      who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: ROLE_VERB[role]() },
+      note: ROLE_NOTE[role],
+      title: i.title,
+      body: h`${saidBlock(i.from, message, x, origin)}${small(`Es un documento en vivo: ${ROLE_OWN[role]}`)}`,
+      cta: { label: "Abrir el documento", url: i.url },
+      foot,
+    });
   return fancyMail({
     preheader: `${i.from} te invitó a «${i.title}»`,
     art: x.art || `${origin}/og/${ROLE_ART[role]}.jpg`,
@@ -175,7 +229,8 @@ export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
 }
 
 async function sendInvite(i: LiveDocInvite, x: MailExtras = {}): Promise<void> {
-  await sendTransactional({ to: i.to, subject: `${i.from} te invitó a «${i.title}»`, html: inviteHtml(i, x), from: fancySender(i.from), replyTo: safeReplyTo(x.replyTo) });
+  const subject = x.comment?.body ? `${i.from} te mencionó en «${i.title}»` : `${i.from} te invitó a «${i.title}»`;
+  await sendTransactional({ to: i.to, subject, html: inviteHtml(i, x), from: fancySender(i.from), replyTo: safeReplyTo(x.replyTo) });
 }
 
 /** Invitaciones a la hora: tope por documento para que una liga compartida no sirva para mandar spam. */
@@ -400,11 +455,20 @@ export async function inviteFromCell(rawBody: string, signature: string | null) 
     find: async () => record(d),
     save: async () => record(d),
     remove: async () => {},
-    invite: (i) => sendInvite(i, { who: b.who, art: b.art, replyTo: b.replyTo }),
+    invite: (i) => sendInvite(i, { who: b.who, art: b.art, replyTo: b.replyTo, comment: cleanComment(b.comment), message: typeof b.message === "string" ? b.message.slice(0, 2000) : undefined }),
   });
   // El título vive en la célula (aquí un doc de la célula sólo se llama «Documento»).
   const title = typeof b.title === "string" && b.title.trim() ? b.title.trim().slice(0, 200) : d.title;
   return service.inviteToDoc({ ...record(d), title }, { to: b.email, name: b.name, role, from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
+}
+
+/** El comentario que viene de la célula: texto plano y con tope (se escapa al pintarlo). */
+function cleanComment(c: unknown): MailExtras["comment"] {
+  if (!c || typeof c !== "object") return undefined;
+  const o = c as Record<string, unknown>;
+  const body = typeof o.body === "string" ? o.body.trim().slice(0, 4000) : "";
+  if (!body) return undefined;
+  return { body, quote: typeof o.quote === "string" ? o.quote.trim().slice(0, 600) : undefined, thread: typeof o.thread === "string" ? o.thread.slice(0, 48) : undefined };
 }
 
 /** Correos de «te agregaron a un equipo» por remitente y hora (tope anti-spam, como las invitaciones). */
