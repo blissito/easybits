@@ -458,7 +458,7 @@ export function docsHtml(
   // Lugares libres: carpetas vacías y abiertas que crean un documento al hacer clic (gratis: los que quedan;
   // Pro: siempre una).
   const slots = Math.min(3, pro ? 1 : left);
-  const slotHtml = Array.from({ length: slots }, () => `<form method="post" action="/new" class="item slot"><button class="card" type="submit" title="${t.newdoc}">${folder(false)}<span class="ttl">${t.newdoc}</span><span class="when">${pro ? "Pro" : "Libre"}</span></button></form>`).join("");
+  const slotHtml = Array.from({ length: slots }, () => `<form method="post" action="/new" class="item slot"><button class="card" type="submit">${folder(false)}<span class="ttl">${t.newdoc}</span><span class="when">${pro ? "Pro" : "Libre"}</span></button></form>`).join("");
   const sharedHtml = shared.length
     ? `<h2 class="sh">Compartidos conmigo</h2><div class="grid">${shared
         .map((d) => `<div class="item"><a class="card" href="${escHtml(d.url)}">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">${d.by ? `De ${escHtml(d.by)}` : fmt(d.at)}</span></a></div>`)
@@ -510,14 +510,12 @@ export function docsHtml(
   .folder { position:relative; width:112px; height:97px; }
   .folder:after { content:""; position:absolute; left:8%; right:8%; bottom:-8%; height:16%; border-radius:50%; background:#000; opacity:.18; filter:blur(8px); z-index:-1; }
   .plate { position:absolute; inset:0; width:100%; height:100%; } .plate path { fill:#e2951b; transition:fill .4s; }
-  /* Lugar libre: la misma carpeta, vacía, abierta y en gris cálido; se pinta de ámbar al pasar el cursor. */
+  /* Lugar libre: la MISMA carpeta de vidrio (misma tapa y misma animación), en gris cálido y con una hoja en
+     blanco; al pasar el cursor se pinta de ámbar y la tapa se abre como en las demás. */
   .slot { margin:0; } .slot .card { width:100%; font:inherit; color:inherit; background:none; cursor:pointer; border:1.5px dashed #e3dccf; }
-  .slot .plate path { fill:#e9e1d3; } .slot .card:hover .plate path { fill:#e2951b; }
-  .slot .flap, .slot .card:hover .flap { transform:rotateX(-58deg); background:rgba(255,255,255,.22); backdrop-filter:none; -webkit-backdrop-filter:none;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1.5px rgba(200,185,160,.55); }
-  .slot .card:hover .flap { box-shadow:inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 12px 3px rgba(190,120,20,.45); }
-  .slot .inside.blank { opacity:1; transform:translateY(-14%); z-index:1; background:transparent; border:1.5px dashed #d9cfbf; display:grid; place-items:center; }
-  .slot .inside.blank b { color:#b8ab96; font:500 22px/1 Geist, sans-serif; } .slot .card:hover .inside.blank b { color:#b45309; }
+  .slot .plate path { fill:#e6ddcd; } .slot .card:hover .plate path { fill:#e2951b; }
+  .slot .flap { background:rgba(236,226,208,.55); } .slot .card:hover .flap { background:rgba(245,166,35,.16); }
+  .slot .inside.blank { display:grid; place-items:center; border-style:dashed; } .slot .inside.blank b { color:#b45309; font:500 20px/1 Geist, sans-serif; }
   .slot .ttl, .slot .when { color:var(--muted); } .slot .card:hover .ttl { color:var(--ink); }
   h2.sh { font-size:19px; letter-spacing:-.015em; margin:40px 0 14px; }
   .inside { position:absolute; left:14%; right:14%; top:22%; height:50%; border-radius:6px; background:#fff; border:1px solid #eadfcf;
