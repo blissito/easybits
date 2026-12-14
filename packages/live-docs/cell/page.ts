@@ -31,10 +31,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
   @keyframes vt-show { from { opacity:0; } }
   @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
   #sheet { view-transition-name: doc; }
-  #title { view-transition-name: doc-title; } .crumb .home { view-transition-name: brand; }
-  ::view-transition-group(doc-title) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3,1.25,.45,1); }
-  ::view-transition-old(doc-title), ::view-transition-new(doc-title) { height:100%; width:auto; }
-  ::view-transition-old(doc-title) { animation: .16s ease-out both vt-fade; } ::view-transition-new(doc-title) { animation: .3s ease-out .1s both vt-show; }
+  .crumb .home { view-transition-name: brand; }
   ::view-transition-group(brand) { animation-duration: .5s; }
   .ssr { pointer-events:none; }
   * { box-sizing:border-box; } [hidden] { display:none !important; }
@@ -413,7 +410,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
   function cascade(delay) {
     if (ran) return; ran = true;
     var body = document.getElementById("ssr") || document.querySelector("#editor .tiptap");
-    var items = [].slice.call(body ? body.children : [], 0, 14);
+    var items = [document.getElementById("title"), document.getElementById("byline")].filter(Boolean).concat([].slice.call(body ? body.children : [], 0, 14));
     var bar = [].slice.call(document.querySelectorAll("header .bar > *"));
     bar.forEach(function (el, i) { el.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: delay + i * 30, easing: "cubic-bezier(.2,.9,.3,1.1)", fill: "backwards" }); });
     var tb = document.querySelector(".toolbar");
