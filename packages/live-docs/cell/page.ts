@@ -14,6 +14,21 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false):
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root { --ink:#1f2328; --muted:#6b7280; --line:#e6e8eb; --bg:#f3f6f9; --brand:#7c3aed; --accent:#1d6fe0; }
+  /* Transiciones entre páginas (View Transitions API, patrón de Chrome/MDN): la carpeta que abres se
+     transforma en la hoja del editor (nombre compartido «doc»); el resto se hunde y desenfoca. Sin soporte
+     (Firefox) se navega normal. */
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root) { animation: .32s cubic-bezier(.4,0,1,1) both vt-out; }
+  ::view-transition-new(root) { animation: .52s cubic-bezier(.2,.9,.3,1.04) .06s both vt-in; }
+  ::view-transition-group(doc) { animation-duration: .62s; animation-timing-function: cubic-bezier(.3,1.22,.45,1); }
+  ::view-transition-old(doc) { animation: .14s ease-out both vt-fade; }
+  ::view-transition-new(doc) { animation: .38s ease-out .08s both vt-show; }
+  @keyframes vt-out { to { opacity:0; transform:scale(.965); filter:blur(8px); } }
+  @keyframes vt-in { from { opacity:0; transform:translateY(22px) scale(.985); } }
+  @keyframes vt-fade { to { opacity:0; } }
+  @keyframes vt-show { from { opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+  #sheet { view-transition-name: doc; }
   * { box-sizing:border-box; } [hidden] { display:none !important; }
   body { margin:0; font:17px/1.7 Inter, system-ui, sans-serif; color:var(--ink); background:#fff; }
   header { position:sticky; top:0; z-index:40; background:rgba(255,255,255,.92); backdrop-filter:blur(8px);

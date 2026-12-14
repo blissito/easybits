@@ -491,6 +491,20 @@ export function docsHtml(
 <style>
   :root { --bg:#faf8f4; --card:#fff; --ink:#16130f; --soft:#4a443c; --muted:#857d72; --line:#eae6df; }
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Geist, system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+  /* Transiciones entre páginas (View Transitions API, patrón de Chrome/MDN): la carpeta que abres se
+     transforma en la hoja del editor (nombre compartido «doc»); el resto se hunde y desenfoca. Sin soporte
+     (Firefox) se navega normal. */
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root) { animation: .32s cubic-bezier(.4,0,1,1) both vt-out; }
+  ::view-transition-new(root) { animation: .52s cubic-bezier(.2,.9,.3,1.04) .06s both vt-in; }
+  ::view-transition-group(doc) { animation-duration: .62s; animation-timing-function: cubic-bezier(.3,1.22,.45,1); }
+  ::view-transition-old(doc) { animation: .14s ease-out both vt-fade; }
+  ::view-transition-new(doc) { animation: .38s ease-out .08s both vt-show; }
+  @keyframes vt-out { to { opacity:0; transform:scale(.965); filter:blur(8px); } }
+  @keyframes vt-in { from { opacity:0; transform:translateY(22px) scale(.985); } }
+  @keyframes vt-fade { to { opacity:0; } }
+  @keyframes vt-show { from { opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
   a { color:inherit; text-decoration:none; }
   .wrap { max-width:760px; margin:0 auto; padding:22px 24px 60px; }
   nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:40px; }
@@ -864,6 +878,16 @@ document.addEventListener("submit", (e) => {
   e.preventDefault(); f.querySelector("button").disabled = true; window.ffAct(f);
 });
 
+// Abrir un documento: su carpeta se vuelve la hoja del editor (View Transitions entre páginas).
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("a.card");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  document.querySelectorAll(".folder").forEach((x) => (x.style.viewTransitionName = ""));
+  a.querySelector(".folder").style.viewTransitionName = "doc";
+});
+// Al volver con «atrás» (bfcache), ninguna carpeta se queda con el nombre.
+addEventListener("pageshow", () => document.querySelectorAll(".folder").forEach((x) => (x.style.viewTransitionName = "")));
+
 function wireSlot(f) {
   f.addEventListener("submit", async (e) => {
     if (reduce || f.dataset.go) return;
@@ -880,6 +904,7 @@ function wireSlot(f) {
     animate(folder, { scale: [1, 1.16, 0.94, 1], y: [0, -6, 0, 0] }, { duration: 0.5 });
     sparks(folder, 18);
     play("create");
+    folder.style.viewTransitionName = "doc"; // la carpeta nueva se abre en la hoja del editor
     setTimeout(() => f.requestSubmit(), 420);
   });
 }
@@ -1057,6 +1082,20 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
 <style>
   :root { --bg:#faf8f4; --card:#fff; --ink:#16130f; --soft:#4a443c; --muted:#857d72; --line:#eae6df; }
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Geist, system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+  /* Transiciones entre páginas (View Transitions API, patrón de Chrome/MDN): la carpeta que abres se
+     transforma en la hoja del editor (nombre compartido «doc»); el resto se hunde y desenfoca. Sin soporte
+     (Firefox) se navega normal. */
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root) { animation: .32s cubic-bezier(.4,0,1,1) both vt-out; }
+  ::view-transition-new(root) { animation: .52s cubic-bezier(.2,.9,.3,1.04) .06s both vt-in; }
+  ::view-transition-group(doc) { animation-duration: .62s; animation-timing-function: cubic-bezier(.3,1.22,.45,1); }
+  ::view-transition-old(doc) { animation: .14s ease-out both vt-fade; }
+  ::view-transition-new(doc) { animation: .38s ease-out .08s both vt-show; }
+  @keyframes vt-out { to { opacity:0; transform:scale(.965); filter:blur(8px); } }
+  @keyframes vt-in { from { opacity:0; transform:translateY(22px) scale(.985); } }
+  @keyframes vt-fade { to { opacity:0; } }
+  @keyframes vt-show { from { opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
   a { color:inherit; text-decoration:none; }
   .wrap { max-width:760px; margin:0 auto; padding:22px 24px 60px; }
   nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:40px; }
