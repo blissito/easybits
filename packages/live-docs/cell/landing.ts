@@ -454,7 +454,7 @@ export function docsHtml(
   // Cada documento es una carpeta de vidrio (receta glass-folder de ~/fixter2025, en ámbar): la tapa se abre
   // al pasar el cursor y deja asomar la hoja. CSS puro.
   const folder = (sheet: boolean) =>
-    `<span class="folder"><svg class="plate" viewBox="0 0 180 156" aria-hidden="true"><path d="M8 26 Q8 16 18 16 H66 Q72 16 75 20 L84 30 H162 Q172 30 172 40 V148 H8 Z"/></svg>${sheet ? '<span class="inside"><i></i><i></i><i class="s"></i></span>' : '<span class="inside blank"></span>'}<span class="stage"><span class="flap"></span></span></span>`;
+    `<span class="folder"><svg class="plate" viewBox="0 0 180 156" aria-hidden="true"><path d="M8 26 Q8 16 18 16 H66 Q72 16 75 20 L84 30 H162 Q172 30 172 40 V148 H8 Z"/></svg>${sheet ? '<span class="inside"><i></i><i></i><i class="s"></i></span>' : ''}<span class="stage"><span class="flap"></span></span></span>`;
   // Lugares libres: carpetas vacías y abiertas que crean un documento al hacer clic (gratis: los que quedan;
   // Pro: siempre una).
   const slots = Math.min(3, pro ? 1 : left);
@@ -511,11 +511,10 @@ export function docsHtml(
   .folder:after { content:""; position:absolute; left:8%; right:8%; bottom:-8%; height:16%; border-radius:50%; background:#000; opacity:.18; filter:blur(8px); z-index:-1; }
   .plate { position:absolute; inset:0; width:100%; height:100%; } .plate path { fill:#e2951b; transition:fill .4s; }
   /* Lugar libre: la MISMA carpeta de vidrio (misma tapa y misma animación), en gris cálido y con una hoja en
-     blanco; al pasar el cursor se pinta de ámbar y la tapa se abre como en las demás. */
+     nada adentro (está vacía); al pasar el cursor se pinta de ámbar y la tapa se abre como en las demás. */
   .slot { margin:0; } .slot .card { width:100%; font:inherit; color:inherit; background:none; cursor:pointer; border:1.5px dashed #e3dccf; }
   .slot .plate path { fill:#e6ddcd; } .slot .card:hover .plate path { fill:#e2951b; }
   .slot .flap { background:rgba(236,226,208,.55); } .slot .card:hover .flap { background:rgba(245,166,35,.16); }
-  .slot .inside.blank { border-style:dashed; }
   .slot .ttl, .slot .when { color:var(--muted); } .slot .card:hover .ttl { color:var(--ink); }
   h2.sh { font-size:19px; letter-spacing:-.015em; margin:40px 0 14px; }
   .inside { position:absolute; left:14%; right:14%; top:22%; height:50%; border-radius:6px; background:#fff; border:1px solid #eadfcf;
