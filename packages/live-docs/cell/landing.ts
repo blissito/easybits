@@ -959,7 +959,7 @@ document.querySelectorAll(".up-form").forEach(function (f) {
     if (e.key === "ArrowUp") { e.preventDefault(); set(n + 1, true); } else if (e.key === "ArrowDown") { e.preventDefault(); set(n - 1, true); }
     else if (e.key === "PageUp") { e.preventDefault(); set(n + 10, true); } else if (e.key === "PageDown") { e.preventDefault(); set(n - 10, true); }
   });
-  i.addEventListener("input", function () { i.value = i.value.replace(/\D/g, "").slice(0, 2); if (i.value) { var n = clamp(parseInt(i.value)); i.dataset.v = n; dec.disabled = n <= 1; inc.disabled = n >= MAX; b.textContent = label(); } });
+  i.addEventListener("input", function () { i.value = i.value.replace(/\D/g, "").slice(0, 3); if (i.value) { var n = clamp(parseInt(i.value)); i.dataset.v = n; dec.disabled = n <= 1; inc.disabled = n >= MAX; b.textContent = label(); } });
   i.addEventListener("blur", function () { set(parseInt(i.value), false); });
   i.addEventListener("focus", function () { i.select(); });
   set(1, false);

@@ -38,7 +38,7 @@ export interface Plan {
   currency?: Currency;
 }
 
-export const MAX_SEATS = 50;
+export const MAX_SEATS = 100;
 /** Lugares que tiene la suscripción (al menos 1, el dueño). */
 export const seatsOf = (p: Pick<Plan, "seats">) => Math.max(1, Number(p.seats) || 1);
 
