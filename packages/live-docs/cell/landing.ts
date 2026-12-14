@@ -530,9 +530,10 @@ export function docsHtml(
   dialog.pro { border:1px solid rgba(255,255,255,.55); padding:0; border-radius:24px; width:min(460px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; color:var(--ink);
     background:rgba(255,253,249,.58); backdrop-filter:blur(26px) saturate(1.8); -webkit-backdrop-filter:blur(26px) saturate(1.8);
     box-shadow:inset 0 1.5px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.35), inset 0 -24px 40px -24px rgba(255,255,255,.35), 0 30px 70px rgba(22,19,15,.18), 0 2px 8px rgba(22,19,15,.06); }
-  dialog.pro::after { content:""; position:absolute; top:-40%; left:0; width:38%; height:180%; pointer-events:none; mix-blend-mode:screen;
-    background:linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.55) 50%, rgba(255,255,255,0)); transform:translateX(-170%) rotate(12deg); }
-  dialog.pro[open]:not(.closing)::after { animation:sheen 1.1s .18s cubic-bezier(.65,0,.35,1) both; } @keyframes sheen { to { transform:translateX(330%) rotate(12deg); } }
+  /* El brillo es una capa más del fondo (no un elemento): no se sale del panel ni crea scroll. */
+  dialog.pro { background-image:linear-gradient(100deg, rgba(255,255,255,0) 42%, rgba(255,255,255,.6) 50%, rgba(255,255,255,0) 58%); background-size:260% 100%; background-repeat:no-repeat; background-position:160% 0; overflow-x:hidden; }
+  dialog.pro[open]:not(.closing) { animation:pop .32s cubic-bezier(.16,1,.3,1), sheen 1.1s .18s cubic-bezier(.65,0,.35,1) both; }
+  @keyframes sheen { from { background-position:160% 0; } to { background-position:-60% 0; } }
   dialog.pro::backdrop { background:rgba(22,19,15,.10); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); animation:glassIn .35s ease-out both; }
   dialog.pro.closing::backdrop { animation:glassOut .22s ease-in both; }
   @keyframes glassIn { from { background:rgba(22,19,15,0); backdrop-filter:blur(0); -webkit-backdrop-filter:blur(0); } }
@@ -542,7 +543,7 @@ export function docsHtml(
   dialog.pro .close:hover { background:rgba(255,255,255,.75); color:var(--ink); }
   dialog.pro .up-badge { background:rgba(255,255,255,.55); box-shadow:inset 0 0 0 1px rgba(255,255,255,.7); }
   dialog.pro .up-qty input, dialog.pro .ask-in .no { background:rgba(255,255,255,.6); border-color:rgba(255,255,255,.8); }
-  dialog.pro[open]:not(.closing) { animation:pop .32s cubic-bezier(.16,1,.3,1); } @keyframes pop { from { opacity:0; transform:translateY(14px) scale(.97); } }
+  @keyframes pop { from { opacity:0; transform:translateY(14px) scale(.97); } }
   dialog.pro.closing { animation:popOut .2s ease-in both; } @keyframes popOut { to { opacity:0; transform:translateY(10px) scale(.98); } }
   dialog.pro > .up { padding:32px; }
   @media (prefers-reduced-motion: reduce) { dialog.pro, dialog.pro::backdrop { animation:none !important; } }
@@ -558,7 +559,7 @@ export function docsHtml(
   @media (max-width:640px) {
     dialog.pro { width:100vw; max-width:100vw; margin:auto 0 0; border-radius:20px 20px 0 0; max-height:92dvh; padding-bottom:env(safe-area-inset-bottom); }
     dialog.pro > .up { padding:28px 22px 24px; } dialog.pro.ask { width:100vw; }
-    dialog.pro[open]:not(.closing) { animation:up .36s cubic-bezier(.16,1,.3,1); } @keyframes up { from { transform:translateY(100%); } }
+    dialog.pro[open]:not(.closing) { animation:up .36s cubic-bezier(.16,1,.3,1), sheen 1.1s .22s cubic-bezier(.65,0,.35,1) both; } @keyframes up { from { transform:translateY(100%); } }
     dialog.pro.closing { animation:down .24s ease-in both; } @keyframes down { to { transform:translateY(100%); } }
   }
   h2.sh { font-size:19px; letter-spacing:-.015em; margin:40px 0 14px; }
