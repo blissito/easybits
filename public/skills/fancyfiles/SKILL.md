@@ -5,7 +5,7 @@ license: MIT
 compatibility: An MCP client with network access to https://fancyfiles.app
 metadata:
   author: fancyfiles
-  version: "1.1.0"
+  version: "1.2.0"
   homepage: https://fancyfiles.app/guia/agentes
 ---
 
@@ -31,7 +31,7 @@ You get six tools: `live_doc_get`, `live_doc_edit`, `live_doc_history`, `live_do
 2. **Edit by block id with `ops`, never rewrite the document.** Use `insert` (with `after: "<block id>"`), `replace` (by `id`) and `delete` (by `id`). Only touch blocks that you were asked to change. Never `replace` or `delete` text another person wrote unless the user explicitly asked for that exact change.
 3. **Write like a person, in complete paragraphs.** A `p` block holds several sentences about the same idea; never one sentence per block. Lists go in `li` / `ol` (one item per block), tasks in `todo`. Do not leave empty paragraphs. Match the tone, language and format already in the document. Headings (`h1`–`h3`) are text without `#`.
 4. **Insert where it belongs.** Use `after` to place content right where it goes (under its heading), not at the end of the document, and not after a trail of empty blocks.
-5. **Reserve space with `pending` when you need time.** Insert the block with `status: "pending"` (everyone sees "writing…" there), then fill it with `replace` and `status: "ok"`. This keeps people from writing into the spot you are drafting and is the way to work in parallel with other agents.
+5. **Reserve space with `pending` when you need time (optional).** Insert the block with `status: "pending"`, then fill it with `replace` (it becomes a normal block as soon as you write into it). The reserved block is not shown: people see your cursor labeled "writing" while you work. A block nobody fills within 10 minutes is removed automatically. Useful to keep your place when you work in parallel with other agents.
 6. **Retries must be idempotent.** Give every inserted block your own `block.id` (`^[\w-]{1,40}$`, e.g. `scope-1`). If a call fails or times out, retry with the same ids: an insert whose id already exists is not duplicated. For `append`, pass an `appendId` for the same reason.
 7. **Handle `stale`.** If `live_doc_edit` returns `{ error: "stale", rev }`, someone changed the document after your `baseRev`. Read again, re-check that your target blocks still say what you expect, and retry. Do not force your version over theirs.
 8. **Check the result.** The response has `applied` and `failed: [{ index, ref, reason }]` (`missing` = that block id no longer exists, `empty`, `invalid`). Fix and retry only the failed ops. A response that is an error with all ops failed means nothing was written.
