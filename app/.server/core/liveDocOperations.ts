@@ -14,7 +14,7 @@ import {
   verifyBody,
 } from "../../../packages/live-docs/src/index";
 import { sendTransactional } from "../emails/sendTransactional";
-import { avatarHtml, fancyMail, h, para, strong } from "../emails/fancyMail";
+import { avatarHtml, fancyMail, h, para, strong, type Html } from "../emails/fancyMail";
 import { db } from "../db";
 import type { AuthContext } from "../apiAuth";
 import { requireScope } from "../apiAuth";
@@ -128,8 +128,14 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** Etiqueta ámbar del correo según el rol de la invitación. */
-const ROLE_KICKER: Record<LiveDocInvite["role"], string> = { edit: "Llenar juntos", comment: "Comentar", view: "Ver" };
+/** Cómo se dice la invitación según el rol: «te invitó a llenar», «te compartió»; y el permiso, como Google Docs. */
+const ROLE_VERB: Record<LiveDocInvite["role"], () => Html> = {
+  edit: () => h`te invitó a ${strong("llenar")}`,
+  comment: () => h`te invitó a ${strong("comentar")}`,
+  view: () => h`te compartió`,
+};
+const ROLE_NOTE: Record<LiveDocInvite["role"], string> = { edit: "Puedes editar", comment: "Puedes comentar", view: "Puedes ver" };
+const ROLE_ART: Record<LiveDocInvite["role"], string> = { edit: "doc", comment: "doc-comment", view: "doc-view" };
 const ROLE_LEDE: Record<LiveDocInvite["role"], string> = {
   edit: "Es un documento en vivo: lo llenan juntos en tiempo real.",
   comment: "Es un documento en vivo: puedes dejar comentarios en cualquier parte y ver las respuestas en tiempo real.",
@@ -155,12 +161,12 @@ export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
   const until = new Date(i.expiresAt).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
   const origin = new URL(i.url).origin;
   const hello = i.name ? `Hola ${i.name}. ` : "";
-  const role = ROLE_KICKER[i.role] ? i.role : "edit";
+  const role = ROLE_NOTE[i.role] ? i.role : "edit";
   return fancyMail({
     preheader: `${i.from} te invitó a «${i.title}»`,
-    art: x.art || `${origin}/og/doc.jpg`,
-    who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: "te invitó a" },
-    kicker: ROLE_KICKER[role],
+    art: x.art || `${origin}/og/${ROLE_ART[role]}.jpg`,
+    who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: ROLE_VERB[role]() },
+    note: ROLE_NOTE[role],
     title: i.title,
     body: para(h`${hello}${ROLE_LEDE[role]} Esta liga es ${strong("sólo tuya")}: ${ROLE_OWN[role]}`, true),
     cta: { label: "Abrir el documento", url: i.url },
@@ -430,8 +436,7 @@ export function teamInviteHtml(b: { to: string; from: string; app: string; url: 
   return fancyMail({
     preheader: `${b.from} te pagó un lugar en ${b.app} Pro`,
     art: b.art,
-    who: { name: b.from, avatar: b.who?.avatar, color: b.who?.color, verb: "te agregó a su equipo en" },
-    kicker: `${b.app} Pro`,
+    who: { name: b.from, avatar: b.who?.avatar, color: b.who?.color, verb: h`te agregó a su equipo en ${strong(`${b.app} Pro`)}` },
     title: `Ya tienes ${b.app} Pro`,
     body: para(h`Documentos sin límite y exportas sin marca de agua. Lo paga ${strong(b.from)}. Sólo entra con Google con este correo: ${strong(b.to)}.`, true),
     cta: { label: `Entrar a ${b.app}`, url: b.url },
@@ -494,7 +499,6 @@ export function notifyHtml(b: { title: string; app: string; url: string; offUrl?
   return fancyMail({
     preheader: n === 1 ? `${String(first.actor || "Alguien").slice(0, 60)} ${NOTIFY_VERB[String(first.kind)] || "comentó"}: ${String(first.excerpt || "").slice(0, 90)}` : `${n} avisos nuevos en «${b.title}»`,
     art: b.art,
-    kicker: "Comentarios",
     title: b.title,
     body: h`<p style="margin:8px 0 0;font-size:15px;line-height:1.6;color:#4a443c">${n === 1 ? "Un aviso nuevo" : `${n} avisos nuevos`} en este documento.</p>${rows}`,
     cta: { label: "Abrir el documento", url: b.url },

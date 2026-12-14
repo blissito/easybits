@@ -37,10 +37,17 @@ describe("plantilla de marca de FancyFiles", () => {
     expect(html).toContain("&quot;&gt;&lt;img");
   });
 
-  it("etiqueta ámbar según el rol", () => {
-    expect(inviteHtml(invite({ role: "edit" }))).toContain(">Llenar juntos<");
-    expect(inviteHtml(invite({ role: "comment" }))).toContain(">Comentar<");
-    expect(inviteHtml(invite({ role: "view" }))).toContain(">Ver<");
+  it("frase natural por rol, sin pastilla, y el permiso como Google Docs", () => {
+    const e = inviteHtml(invite({ role: "edit" }));
+    expect(e).toMatch(/te invitó a <b[^>]*>llenar<\/b>/);
+    expect(e).toContain(">Puedes editar<");
+    expect(e).not.toContain("Llenar juntos");
+    expect(e).not.toContain("text-transform:uppercase");
+    expect(inviteHtml(invite({ role: "comment" }))).toMatch(/te invitó a <b[^>]*>comentar<\/b>[\s\S]*Puedes comentar/);
+    const v = inviteHtml(invite({ role: "view" }));
+    expect(v).toContain("te compartió");
+    expect(v).toContain(">Puedes ver<");
+    expect(v).toContain(`${O}/og/doc-view.jpg`);
   });
 
   it("avatar: foto si hay una URL de la app", () => {

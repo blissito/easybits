@@ -63,10 +63,10 @@ export interface FancyMail {
   preheader: string;
   /** Ilustración arriba de la tarjeta (`/og/tpl-<slug>.jpg` o `/og/doc.jpg`). */
   art?: string;
-  /** Quién manda (foto o iniciales) y qué hizo: «te invitó a», «comentó en»… */
-  who?: MailWho & { verb: string };
-  /** Etiqueta ámbar (el rol): «Llenar juntos», «Comentar», «Ver»… */
-  kicker?: string;
+  /** Quién manda (foto o iniciales) y qué hizo, en frase natural: «te invitó a <b>llenar</b>». */
+  who?: MailWho & { verb: string | Html };
+  /** Línea chica bajo esa frase (el permiso, como Google Docs): «Puedes editar». */
+  note?: string;
   title: string;
   body: Html;
   cta: { label: string; url: string };
@@ -78,14 +78,12 @@ export interface FancyMail {
 export function fancyMail(m: FancyMail): string {
   const origin = new URL(m.cta.url).origin;
   const art = safeImg(m.art, origin);
-  const kicker = m.kicker
-    ? h`<br><span style="display:inline-block;margin-top:3px;background:#fdf0d9;color:#b8740a;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px">${m.kicker}</span>`
-    : null;
+  const note = m.note ? h`<br><span style="display:inline-block;margin-top:2px;font-size:12.5px;color:${GRAY}">${m.note}</span>` : null;
   const who = m.who
     ? h`<tr><td style="padding:26px 28px 8px">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr>
             <td style="vertical-align:middle;padding-right:10px">${avatarHtml(m.who, origin)}</td>
-            <td style="vertical-align:middle;font-size:14px;color:${TEXT};line-height:1.35"><b style="color:${INK}">${m.who.name}</b> ${m.who.verb}${kicker}</td>
+            <td style="vertical-align:middle;font-size:14px;color:${TEXT};line-height:1.35"><b style="color:${INK}">${m.who.name}</b> ${m.who.verb}${note}</td>
           </tr></table>
         </td></tr>`
     : null;
