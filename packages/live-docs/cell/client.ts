@@ -227,6 +227,22 @@ async function main() {
   const me: User = { name, color: colorFor(name), sid: ydoc.clientID, role: ROLE, avatar: profile.avatar, tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
   provider.awareness.setLocalStateField("user", me);
 
+  // ── Conexión ────────────────────────────────────────────────────────────
+  provider.on("status", ({ status }: { status: string }) => {
+    const live = $("live");
+    live.classList.toggle("off", status !== "connected");
+    live.querySelector("span")!.textContent = status === "connected" ? "En vivo" : "reconectando…";
+  });
+  provider.on("sync", (synced: boolean) => {
+    if (!synced) return;
+    $("loading")?.remove();
+    // La copia del servidor (primer cuadro) se cambia por el editor vivo en el mismo cuadro: se ven iguales.
+    const ssr = document.getElementById("ssr");
+    const reveal = (window as unknown as { __ffRevealed?: Promise<unknown> }).__ffRevealed ?? Promise.resolve();
+    if (ssr) reveal.then(() => requestAnimationFrame(() => { $("editor").hidden = false; ssr.remove(); }));
+    else $("editor").hidden = false;
+  });
+
   const sheet = $("sheet");
 
   // ── Autoría (bitácora del servidor: clientID → persona) ────────────────
@@ -582,21 +598,6 @@ async function main() {
     }
   });
 
-  // ── Conexión ────────────────────────────────────────────────────────────
-  provider.on("status", ({ status }: { status: string }) => {
-    const live = $("live");
-    live.classList.toggle("off", status !== "connected");
-    live.querySelector("span")!.textContent = status === "connected" ? "En vivo" : "reconectando…";
-  });
-  provider.on("sync", (synced: boolean) => {
-    if (!synced) return;
-    $("loading")?.remove();
-    // La copia del servidor (primer cuadro) se cambia por el editor vivo en el mismo cuadro: se ven iguales.
-    const ssr = document.getElementById("ssr");
-    const reveal = (window as unknown as { __ffRevealed?: Promise<unknown> }).__ffRevealed ?? Promise.resolve();
-    if (ssr) reveal.then(() => requestAnimationFrame(() => { $("editor").hidden = false; ssr.remove(); }));
-    else $("editor").hidden = false;
-  });
 
   // ── «Aquí ahora» y punteros con nombre ─────────────────────────────────
   const pointers = new Map<number, HTMLElement>();
@@ -1399,4 +1400,10 @@ async function main() {
   paintMeta();
 }
 
-main();
+main().catch((err) => {
+  // Si el arranque truena, nunca se queda «conectando…» con la hoja vacía.
+  console.error(err);
+  document.getElementById("editor")?.removeAttribute("hidden");
+  const live = document.querySelector("#live span");
+  if (live) live.textContent = "Error al cargar · recarga";
+});

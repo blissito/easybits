@@ -891,7 +891,17 @@ document.addEventListener("click", (e) => {
   a.querySelector(".ttl").style.viewTransitionName = "doc-title"; // su nombre vuela y se vuelve el título
 });
 // Al volver con «atrás» (bfcache), ninguna carpeta se queda con el nombre.
-addEventListener("pageshow", () => document.querySelectorAll(".folder, .ttl").forEach((x) => (x.style.viewTransitionName = "")));
+addEventListener("pageshow", (e) => {
+  document.querySelectorAll(".folder, .ttl").forEach((x) => (x.style.viewTransitionName = ""));
+  // De regreso desde el bfcache, la carpeta de «nuevo» no se queda muerta en «Creando…».
+  if (e.persisted) document.querySelectorAll(".slot").forEach((f) => {
+    if (!f.dataset.go) return;
+    delete f.dataset.go; f.classList.remove("filling");
+    f.querySelectorAll(".drop-sheet").forEach((x) => x.remove());
+    const c = f.querySelector(".card"); if (c) c.style.pointerEvents = "";
+    if (f.dataset.ttl) f.querySelector(".ttl").textContent = f.dataset.ttl;
+  });
+});
 
 function wireSlot(f) {
   f.addEventListener("submit", async (e) => {
@@ -903,6 +913,7 @@ function wireSlot(f) {
     sheet.className = "drop-sheet";
     folder.insertBefore(sheet, folder.querySelector(".stage"));
     f.classList.add("filling");
+    f.dataset.ttl = f.querySelector(".ttl").textContent;
     f.querySelector(".ttl").textContent = "Creando…";
     // la hoja cae dentro, la carpeta rebota y suelta chispas
     await animate(sheet, { y: [-90, 8, 0], opacity: [0, 1, 1], rotate: [-10, 2, 0] }, { duration: 0.5, ease: [0.34, 1.4, 0.64, 1] }).finished;

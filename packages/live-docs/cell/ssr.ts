@@ -77,5 +77,7 @@ export function ydocToHtml(doc: Y.Doc, maxBlocks = 400): { title: string; html: 
   const frag = doc.getXmlFragment("default");
   const blocks = frag.toArray().slice(0, maxBlocks);
   const html = blocks.map((c) => (c instanceof Y.XmlElement ? node(c) : c instanceof Y.XmlText ? `<p>${inline(c)}</p>` : "")).join("");
-  return { title: String(doc.getMap("meta").get("title") ?? ""), html };
+  // Documento vacío: el mismo aviso que pinta el editor, para que no aparezca de golpe al cambiar.
+  const empty = blocks.length <= 1 && html.replace(/<[^>]+>/g, "") === "";
+  return { title: String(doc.getMap("meta").get("title") ?? ""), html: empty ? '<p class="is-editor-empty is-empty" data-placeholder="Escribe algo… (# título, - lista, [] pendiente, | tabla)"><br></p>' : html };
 }

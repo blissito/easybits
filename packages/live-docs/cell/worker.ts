@@ -497,10 +497,14 @@ const app = {
 
     const IMGS: Record<string, ArrayBuffer | Uint8Array> = { "/assets/robots.webp": ROBOTS, "/assets/people.webp": PEOPLE, "/assets/scene.webp": SCENE };
     if (IMGS[p]) return new Response(IMGS[p], { headers: { "content-type": "image/webp", "cache-control": "public, max-age=86400" } });
-    if (p === "/assets/client.js")
+    // Caché de un año sólo si piden ESTA versión: en un deploy, un HTML nuevo atendido por un isolate viejo
+    // (o al revés) se guardaría un año con el cliente equivocado.
+    if (p === "/assets/client.js") {
+      const fresh = url.searchParams.get("v") === CLIENT_VERSION;
       return new Response(CLIENT_JS, {
-        headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" },
+        headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": fresh ? "public, max-age=31536000, immutable" : "no-store" },
       });
+    }
 
     // MCP de un documento para un agente: la liga trae el ticket en la ruta (para clientes que sólo aceptan
     // una URL, como los conectores de Claude) o en `Authorization: Bearer`. Se revisa contra las ligas vivas
@@ -533,6 +537,7 @@ const app = {
     if (m) {
       const t = await verifyTicket(env.SECRET, url.searchParams.get("t"), m[1]);
       if (!t || t.via === "agent") return new Response("Liga vencida o inválida.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const ssrP = toDo(env, `/ssr?id=${m[1]}`, t, req).then((r) => (r.ok ? (r.json() as Promise<{ title: string; html: string }>) : null)).catch(() => null);
       const meta = (await docInstance(env, m[1]).fetch(new Request(`${DO_ORIGIN}/meta?id=${m[1]}`)).then((r) => r.json()).catch(() => ({}))) as { trashedAt?: number | null };
       if (meta.trashedAt) return new Response(TRASHED_PAGE, { status: 410, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       // Con sesión abriendo una liga general: entra como su cuenta (sin pedir nombre) y queda en sus compartidos.
@@ -550,9 +555,8 @@ const app = {
       if (isLink(t) && (await accessOf(env, m[1], t, req))?.role === null)
         return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       // Primer cuadro con el documento real (título y cuerpo) pintado en el servidor; si falla, sin copia.
-      const sr = await toDo(env, `/ssr?id=${m[1]}`, t, req).catch(() => null);
-      const ssr = sr?.ok ? ((await sr.json()) as { title: string; html: string }) : null;
-      return new Response(pageHtml(m[1], CLIENT_VERSION, !!(await session(env, req)), ssr && ssr.html.length < 1_500_000 ? ssr : null), {
+      const [ssr, signed] = await Promise.all([ssrP, session(env, req)]);
+      return new Response(pageHtml(m[1], CLIENT_VERSION, !!signed, ssr && ssr.html.length < 1_500_000 ? ssr : null, t.role === "view" ? "view" : "edit"), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" },
       });
     }
