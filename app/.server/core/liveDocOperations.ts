@@ -14,7 +14,7 @@ import {
   verifyBody,
 } from "../../../packages/live-docs/src/index";
 import { sendTransactional } from "../emails/sendTransactional";
-import { avatarHtml, fancyMail, h, para, strong, type Html } from "../emails/fancyMail";
+import { avatarHtml, fancyMail, fancySender, h, para, safeReplyTo, strong, type Html } from "../emails/fancyMail";
 import { db } from "../db";
 import type { AuthContext } from "../apiAuth";
 import { requireScope } from "../apiAuth";
@@ -154,7 +154,7 @@ const ROLE_FWD: Record<LiveDocInvite["role"], string> = {
 };
 
 /** Lo que manda la célula para vestir el correo: foto o color de quien invita y la portada. */
-export type MailExtras = { who?: { avatar?: string; color?: string }; art?: string };
+export type MailExtras = { who?: { avatar?: string; color?: string }; art?: string; replyTo?: string };
 
 /** El correo de invitación: la liga personal va SÓLO aquí (nunca regresa a quien invita). */
 export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
@@ -175,7 +175,7 @@ export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
 }
 
 async function sendInvite(i: LiveDocInvite, x: MailExtras = {}): Promise<void> {
-  await sendTransactional({ to: i.to, subject: `${i.from} te invitó a «${i.title}»`, html: inviteHtml(i, x) });
+  await sendTransactional({ to: i.to, subject: `${i.from} te invitó a «${i.title}»`, html: inviteHtml(i, x), from: fancySender(i.from), replyTo: safeReplyTo(x.replyTo) });
 }
 
 /** Invitaciones a la hora: tope por documento para que una liga compartida no sirva para mandar spam. */
@@ -400,7 +400,7 @@ export async function inviteFromCell(rawBody: string, signature: string | null) 
     find: async () => record(d),
     save: async () => record(d),
     remove: async () => {},
-    invite: (i) => sendInvite(i, { who: b.who, art: b.art }),
+    invite: (i) => sendInvite(i, { who: b.who, art: b.art, replyTo: b.replyTo }),
   });
   // El título vive en la célula (aquí un doc de la célula sólo se llama «Documento»).
   const title = typeof b.title === "string" && b.title.trim() ? b.title.trim().slice(0, 200) : d.title;
@@ -429,7 +429,7 @@ export async function teamInviteFromCell(rawBody: string, signature: string | nu
   if (recent.length >= 30) throw bad("Demasiadas invitaciones en una hora. Intenta más tarde.", 429);
   teamInviteLog.set(from, [...recent, now]);
   const html = teamInviteHtml({ to, from, app, url: String(b.url), who: b.who, art: b.art });
-  await sendTransactional({ to, subject: `${from} te agregó a su equipo en ${app}`, html });
+  await sendTransactional({ to, subject: `${from} te agregó a su equipo en ${app}`, html, from: fancySender(from, app), replyTo: safeReplyTo(b.replyTo) });
   return { ok: true };
 }
 
@@ -473,7 +473,7 @@ const notifyLog = new Map<string, number[]>();
 export const NOTIFY_PER_HOUR = 30;
 export const NOTIFY_MAX_ITEMS = 20;
 
-type NotifyItem = { kind?: string; actor?: string; avatar?: string; color?: string; quote?: string; excerpt?: string; url?: string };
+type NotifyItem = { kind?: string; actor?: string; actorEmail?: string; avatar?: string; color?: string; quote?: string; excerpt?: string; url?: string };
 const NOTIFY_VERB: Record<string, string> = {
   mention: "te mencionó",
   reply: "respondió",
@@ -533,6 +533,10 @@ export async function notifyFromCell(rawBody: string, signature: string | null) 
   const subject = items.length === 1
     ? `${String(first.actor || "Alguien").slice(0, 60)} ${NOTIFY_VERB[String(first.kind)] || "comentó"} en «${title.slice(0, 80)}»`
     : `${items.length} avisos nuevos en «${title.slice(0, 80)}»`;
-  await sendTransactional({ to, subject, html });
+  // Una sola persona detrás de todos los avisos: va como remitente (y Reply-To si la célula mandó su correo).
+  const actors = new Set(items.map((it) => String(it.actor || "")));
+  const one = actors.size === 1 ? String(first.actor || "") : "";
+  const emails = new Set(items.map((it) => safeReplyTo(it.actorEmail) || ""));
+  await sendTransactional({ to, subject, html, from: fancySender(one, app), replyTo: one && emails.size === 1 ? safeReplyTo(first.actorEmail) : undefined });
   return { ok: true, sent: items.length };
 }

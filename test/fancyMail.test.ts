@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("~/.server/emails/sendTransactional", () => ({ sendTransactional: async () => ({ messageId: "m" }) }));
 
-const { fancyMail, avatarHtml, h, colorFor } = await import("~/.server/emails/fancyMail");
+const { fancyMail, avatarHtml, h, colorFor, fancySender, safeReplyTo, safeSenderName } = await import("~/.server/emails/fancyMail");
 const { inviteHtml, notifyHtml, teamInviteHtml } = await import("~/.server/core/liveDocOperations");
 
 const O = "https://fancyfiles.app";
@@ -100,5 +100,29 @@ describe("texto por rol", () => {
     expect(v).toContain("entrará como tú");
     expect(inviteHtml(invite({ role: "comment" }))).toContain("comentará como tú");
     expect(inviteHtml(invite({ role: "edit" }))).toContain("escribirá como tú");
+  });
+});
+
+describe("remitente de FancyFiles", () => {
+  it("«<Nombre> vía FancyFiles» con la dirección de fancyfiles.app", () => {
+    expect(fancySender("Héctor BlisS")).toEqual({ name: "Héctor BlisS vía FancyFiles", address: "no-reply@fancyfiles.app" });
+    expect(fancySender("")).toEqual({ name: "FancyFiles", address: "no-reply@fancyfiles.app" });
+    expect(fancySender(undefined).name).toBe("FancyFiles");
+  });
+  it("sanea el nombre: sin comillas, <>, CR/LF ni encabezados inyectados; tope de 60", () => {
+    expect(safeSenderName('Ana "La Jefa" <ana@x.com>')).toBe("Ana La Jefa ana x.com");
+    expect(safeSenderName("Ana\r\nBcc: victima@x.com")).toBe("Ana Bcc victima x.com");
+    expect(safeSenderName("a\\b")).toBe("a b");
+    expect(safeSenderName("x".repeat(200))).toHaveLength(60);
+    const long = fancySender("Ñ".repeat(80)).name;
+    expect(long.length).toBeLessThanOrEqual(60);
+    expect(long.endsWith(" vía FancyFiles")).toBe(true);
+    expect(fancySender("   ").name).toBe("FancyFiles");
+  });
+  it("Reply-To sólo con un correo limpio", () => {
+    expect(safeReplyTo("Ana@X.com")).toBe("ana@x.com");
+    expect(safeReplyTo("ana@x.com\r\nBcc: y@z.com")).toBeUndefined();
+    expect(safeReplyTo('"a"@x.com')).toBeUndefined();
+    expect(safeReplyTo("")).toBeUndefined();
   });
 });

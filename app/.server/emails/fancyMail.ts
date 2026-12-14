@@ -127,3 +127,33 @@ export function fancyMail(m: FancyMail): string {
 /** Párrafo estándar del cuerpo (15 px, texto cálido). */
 export const para = (content: Html | string, first = false) =>
   h`<p style="margin:${first ? "12px" : "10px"} 0 0;font-size:15px;line-height:1.6;color:${TEXT}">${content}</p>`;
+
+// ── Remitente de los correos de FancyFiles (14-dic-2026, aprobado por bliss) ──
+// «<Nombre> vía FancyFiles» <no-reply@fancyfiles.app> cuando hay una persona detrás (invitación, mención,
+// resumen); «FancyFiles» en los avisos de sistema. fancyfiles.app está verificado en SES (DKIM propio).
+export const FANCY_FROM_ADDRESS = "no-reply@fancyfiles.app";
+
+/** Nombre seguro para el encabezado From: sin comillas, `<>`, `\`, CR/LF ni controles; espacios juntos; ≤ 60. */
+export function safeSenderName(name: unknown): string {
+  return String(name ?? "")
+    .normalize("NFC")
+    .replace(/[\u0000-\u001f\u007f"<>\\,;:@()[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60)
+    .trim();
+}
+
+/** El From: `{name, address}` (nodemailer lo codifica). Sin nombre útil, sólo «FancyFiles». */
+export function fancySender(person?: unknown, app = "FancyFiles"): { name: string; address: string } {
+  const who = safeSenderName(person);
+  const brand = safeSenderName(app) || "FancyFiles";
+  const room = 60 - ` vía ${brand}`.length;
+  return { name: who ? `${who.slice(0, room).trim()} vía ${brand}` : brand, address: FANCY_FROM_ADDRESS };
+}
+
+/** Reply-To: el correo de quien invita o comenta, sólo si es una dirección limpia. */
+export function safeReplyTo(email: unknown): string | undefined {
+  const e = String(email ?? "").trim().toLowerCase();
+  return /^[^\s@"<>,;:()\\]+@[^\s@"<>,;:()\\]+\.[a-z0-9-]{2,}$/.test(e) && e.length <= 254 ? e : undefined;
+}

@@ -9,7 +9,8 @@ export async function sendTransactional(opts: {
   to: string | string[];
   subject: string;
   html: string;
-  from?: string;
+  /** Texto ya armado o `{name, address}` (nodemailer codifica el nombre en RFC 2047 si lleva acentos). */
+  from?: string | { name: string; address: string };
   replyTo?: string;
 }): Promise<{ messageId: string }> {
   const result = (await getSesTransport().sendMail({
