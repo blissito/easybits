@@ -36,7 +36,8 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "./drizzle/migrations";
 import * as schema from "./db/schema";
-import { alarms, checkpoints, docs, edits, invites, shares, signups, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
+import { alarms, checkpoints, docs, edits, invites, rate, shares, signups, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
+import { hit, LIMITS, type LimitName } from "./limits";
 import { clockInstance, docInstance, userInstance, type HasState } from "./instances";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
@@ -112,6 +113,8 @@ const json = (data: unknown, status = 200) =>
 
 export class Docs extends DurableObject<Env> {
   private db: DrizzleSqliteDODatabase<typeof schema>;
+  /** Contadores en memoria por WebSocket (se reinician si el DO hiberna, que está bien). */
+  private flood = new WeakMap<WebSocket, { s: number; n: number; m: number; b: number }>();
   private rooms = new Map<string, Room>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -538,6 +541,18 @@ export class Docs extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string) {
     const a = ws.deserializeAttachment() as Attachment | null;
     if (!a || typeof message === "string") return;
+    // Por conexión: 150 mensajes por segundo y 20 MB por minuto. Quien se pasa se desconecta con 4429
+    // (el editor reconecta solo); así un cliente desbocado no tumba la sala de los demás.
+    const now = Date.now(), f = this.flood.get(ws) ?? { s: now, n: 0, m: now, b: 0 };
+    if (now - f.s >= 1000) { f.s = now; f.n = 0; }
+    if (now - f.m >= 60_000) { f.m = now; f.b = 0; }
+    f.n++; f.b += message.byteLength;
+    this.flood.set(ws, f);
+    if (f.n > 150 || f.b > 20 * 1024 * 1024) {
+      console.log(JSON.stringify({ level: "warn", where: "ws", flood: true, doc: a.id, n: f.n, b: f.b }));
+      try { ws.close(4429, "Demasiados cambios por segundo"); } catch {}
+      return;
+    }
     try {
       this.onMessage(this.room(a.id), ws, new Uint8Array(message));
     } catch (err) {
@@ -867,6 +882,13 @@ export class Docs extends DurableObject<Env> {
     // Título y fecha sin cargar el Y.Doc: para «Mis documentos» (ruta interna: el worker sólo la pide para documentos del usuario).
     // Dueño del documento (hash `u` de su cuenta): decide si la exportación lleva marca de agua. Ruta interna
     // del worker, como /meta. POST sólo lo fija si no hay uno (las listas de «Mis documentos» lo rellenan).
+    // Límite de uso (lo pide el worker): cuenta en el SQLite de esta instancia, en serie y sin carreras.
+    if (url.pathname === "/limit" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { key?: string; name?: LimitName };
+      const lim = b.name && LIMITS[b.name];
+      if (!b.key || !lim) return json({ error: "límite desconocido" }, 400);
+      return json(hit(this.db, rate, `${b.name}:${b.key}`, lim[0], lim[1]));
+    }
     if (url.pathname === "/owner") {
       const k = `owner:${id}`;
       if (req.method === "POST") {

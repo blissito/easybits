@@ -185,3 +185,10 @@ export const userDocs = sqliteTable("user_docs", {
   /** En la papelera desde (ms); no cuenta para el límite gratis. */
   trashedAt: integer("trashed_at"),
 });
+
+/** Límites de uso (ventana fija): llave → cuántas veces en la ventana que empezó en `window` (ms). */
+export const rate = sqliteTable("rate", {
+  key: text("key").primaryKey(),
+  window: integer("window").notNull(),
+  n: integer("n").notNull(),
+});

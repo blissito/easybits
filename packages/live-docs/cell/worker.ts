@@ -23,6 +23,7 @@ import { normalizeBlock, newId, type Block } from "../src/blocks";
 import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
 import { Docs } from "./doc-do";
 import { docInstance, indexInstance, userInstance, userKey, type Namespace } from "./instances";
+import { tooMany, type Hit, type LimitName } from "./limits";
 import { pageHtml } from "./page";
 import { adminUsersHtml, docsHtml, landingHtml, planHtml } from "./landing";
 import { privacyHtml, termsHtml } from "./legal";
@@ -103,9 +104,22 @@ async function createDoc(env: Env, t: Ticket, src: Request, body: { id?: string;
   return { id, r };
 }
 
-/** Ortografía: caché por texto (dura lo que el isolate) y tope de revisiones por documento y minuto. */
+/** Ortografía: caché por texto (dura lo que el isolate); el tope por documento lo lleva su DO (`limit`). */
 const checkCache = new Map<string, unknown>();
-const checkLog = new Map<string, number[]>();
+
+/**
+ * Límite de uso contado en la instancia dueña del recurso (documento o usuario). Si el DO no responde,
+ * deja pasar: un límite caído no debe tumbar el producto.
+ */
+async function limit(stub: { fetch(r: Request): Promise<Response> }, name: LimitName, key: string): Promise<Hit> {
+  const r = await stub.fetch(new Request(`${DO_ORIGIN}/limit`, { method: "POST", body: JSON.stringify({ name, key }) })).catch(() => null);
+  return r?.ok ? ((await r.json()) as Hit) : { ok: true, retryAfter: 0, left: 1 };
+}
+/** IP del visitante como hash (nunca cruda en la base). */
+const ipKey = async (req: Request) => {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(req.headers.get("cf-connecting-ip") || "local"));
+  return [...new Uint8Array(d).slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
 async function hmacHex(secret: string, data: string) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(data));
@@ -272,6 +286,8 @@ const app = {
       // Sólo desde nuestras páginas (la cookie es SameSite=Lax, y esto cierra el resto).
       const origin = req.headers.get("origin");
       if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
+      const nh = await limit(userInstance(env, s.u), "newPerUser", "new");
+      if (!nh.ok) return tooMany(nh, "Creaste muchos documentos seguidos");
       // Gratis hasta 3 documentos; para más, Pro.
       if (!canCreate(await effectivePlan(env, s.u))) return Response.redirect(`${publicOrigin(url)}/plan?limite=1`, 303);
       return Response.redirect(await newDocFor(env, req, publicOrigin(url), s), 303);
@@ -352,6 +368,10 @@ const app = {
       const origin = req.headers.get("origin");
       if (origin && origin !== publicOrigin(url)) return json({ error: "origen no permitido" }, 403);
       const back = (m: string) => Response.redirect(`${publicOrigin(url)}/plan?m=${encodeURIComponent(m)}`, 303);
+      if (p === "/team/invite") {
+        const th = await limit(userInstance(env, s.u), "teamInvitePerUser", "team");
+        if (!th.ok) return back(`Mandaste muchas invitaciones hoy; intenta de nuevo en ${Math.ceil(th.retryAfter / 3600)} h.`);
+      }
       const own = await planOf(env, s.u);
       if (!isPro(own) || !own.subId) return back("Primero paga tus lugares.");
       const form = await req.formData().catch(() => null);
@@ -399,6 +419,8 @@ const app = {
           return Response.redirect(await portalUrl(env, publicOrigin(url), plan.customerId), 303);
         }
         if (isPro(plan)) return Response.redirect(`${publicOrigin(url)}/plan`, 303);
+        const ch = await limit(userInstance(env, s.u), "checkoutPerUser", "checkout");
+        if (!ch.ok) return tooMany(ch, "Abriste el pago muchas veces");
         const fd = await req.formData().catch(() => null);
         const seats = Math.floor(Number(fd?.get("seats"))) || 1;
         const currency: Currency = fd?.get("currency") === "usd" ? "usd" : "mxn";
@@ -494,6 +516,10 @@ const app = {
       const g = await toDo(env, `/agents?id=${t.doc}`, admin, req);
       const items = g.ok ? ((await g.json()) as { items: { jti: string }[] }).items : [];
       if (!items.some((x) => x.jti === t.jti)) return denied();
+      if (req.method === "POST") {
+        const ah = await limit(docInstance(env, t.doc), "agentWrites", t.jti);
+        if (!ah.ok) return json({ jsonrpc: "2.0", error: { code: -32029, message: `Demasiadas llamadas; espera ${ah.retryAfter} s` }, id: null }, 429);
+      }
       const meta = (await docInstance(env, t.doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${t.doc}`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { title: string } | null;
       const r = await handleAgentMcp(req, t, { secret: env.SECRET, origin: publicOrigin(url), self: (q) => app.fetch(q, env), title: meta?.title || "Sin título" });
       const headers = new Headers(r.headers);
@@ -516,6 +542,10 @@ const app = {
         if (!mine) return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
         if (mine.via === "account") await indexShare(env, { email: s.email, doc: m[1], via: "link", role: t.role === "view" ? "view" : "edit" });
         return Response.redirect(`${publicOrigin(url)}/d/${m[1]}?t=${await signTicket(env.SECRET, mine)}`, 302);
+      }
+      if (isLink(t)) {
+        const jh = await limit(docInstance(env, m[1]), "linkJoinPerIp", await ipKey(req));
+        if (!jh.ok) return new Response(`Demasiadas aperturas desde tu red; espera ${jh.retryAfter} s.`, { status: 429, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": String(jh.retryAfter) } });
       }
       if (isLink(t) && (await accessOf(env, m[1], t, req))?.role === null)
         return new Response(NO_ACCESS_PAGE, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
@@ -576,6 +606,13 @@ const app = {
       const body = (await req.json().catch(() => ({}))) as { email?: string; name?: string; from?: string };
       const email = String(body.email || "").trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Escribe un correo válido" }, 400);
+      // Cada invitación es un correo: tope por documento y, en liga anónima, por red.
+      const ih = await limit(docInstance(env, id), "invitePerDoc", id);
+      if (!ih.ok) return tooMany(ih, "Este documento mandó muchas invitaciones");
+      if (isLink(t)) {
+        const ip = await limit(docInstance(env, id), "invitePerIp", await ipKey(req));
+        if (!ip.ok) return tooMany(ip, "Mandaste muchas invitaciones");
+      }
       const target = env.INVITE_URL || (env.CALLBACK_URL ? new URL("/api/v2/live-docs/invite", env.CALLBACK_URL).href : "");
       if (!target) return json({ error: "Las invitaciones por correo no están configuradas" }, 503);
       // Quién invita: el del ticket si es personal o admin; en liga compartida, el nombre que puso (sin verificar).
@@ -628,6 +665,8 @@ const app = {
       const bytes = new Uint8Array(await req.arrayBuffer());
       if (!bytes.length) return json({ error: "imagen vacía" }, 400);
       if (bytes.length > 10 * 1024 * 1024) return json({ error: "La imagen pasa de 10 MB" }, 413);
+      const uh = await limit(docInstance(env, id), "uploadPerDoc", id);
+      if (!uh.ok) return tooMany(uh, "Subiste muchas imágenes a este documento");
       const target = env.UPLOAD_URL || (env.CALLBACK_URL ? new URL("/api/v2/live-docs/upload", env.CALLBACK_URL).href : "");
       if (!target) return json({ error: "Subir imágenes no está configurado" }, 503);
       const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -706,10 +745,8 @@ const app = {
     if (sub === "/check" && req.method === "POST") {
       if (t.role === "view") return json({ error: "sólo lectura" }, 403);
       if (!env.GS_CHECK_KEY || !env.GS_CHECK_SECRET) return json({ error: "ortografía no configurada" }, 503);
-      const now = Date.now();
-      const recent = (checkLog.get(id) ?? []).filter((x) => now - x < 60_000);
-      if (recent.length >= 120) return json({ error: "Demasiadas revisiones; espera un momento" }, 429);
-      checkLog.set(id, [...recent, now]);
+      const kh = await limit(docInstance(env, id), "checkPerDoc", id);
+      if (!kh.ok) return tooMany(kh, "Demasiadas revisiones");
       const { block } = (await req.json().catch(() => ({}))) as { block?: string };
       const r = await toDo(env, `/check-text?id=${id}&block=${encodeURIComponent(String(block || ""))}`, t, req);
       if (!r.ok) return r;
@@ -721,7 +758,7 @@ const app = {
       let raw = checkCache.get(key);
       if (!raw) {
         const body = JSON.stringify({ text, language: "es" });
-        const ts = String(Math.floor(now / 1000));
+        const ts = String(Math.floor(Date.now() / 1000));
         const sig = await hmacHex(env.GS_CHECK_SECRET, `${ts}.${env.GS_CHECK_KEY}.${body}`);
         const res = await fetch(new URL("/api/v2/check", env.GS_URL || "https://www.ghosty.studio").href, {
           method: "POST",
