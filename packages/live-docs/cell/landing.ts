@@ -724,7 +724,8 @@ function air(c, at, dur, { from = 1800, to = 500, gain = 0.012 } = {}) {
 }
 // Notas de la escala de Do (campanitas suaves tipo marimba de cristal).
 const sfx = {
-  create(c, t) { tone(c, 659, t, 0.35, { gain: 0.045 }); tone(c, 988, t + 0.08, 0.5, { gain: 0.04 }); tone(c, 1319, t + 0.16, 0.6, { gain: 0.022 }); },
+  // marimba: Do-Mi-Sol-Do, cada nota con su golpecito de madera (4.º armónico corto)
+  create(c, t) { [523, 659, 784, 1047].forEach((f, i) => { tone(c, f, t + i * 0.07, 0.42, { gain: 0.04 }); tone(c, f * 4, t + i * 0.07, 0.06, { gain: 0.012 }); }); },
   trash(c, t) { air(c, t, 0.3, { from: 1400, to: 400, gain: 0.01 }); tone(c, 523, t + 0.05, 0.28, { gain: 0.04, to: 392 }); tone(c, 392, t + 0.16, 0.35, { gain: 0.035, to: 330 }); },
   purge(c, t) { air(c, t, 0.25, { from: 2200, to: 700, gain: 0.008 }); tone(c, 440, t, 0.3, { type: "triangle", gain: 0.035 }); tone(c, 330, t + 0.12, 0.35, { type: "triangle", gain: 0.035 }); tone(c, 220, t + 0.24, 0.55, { type: "triangle", gain: 0.03, to: 196 }); },
   restore(c, t) { tone(c, 523, t, 0.3, { gain: 0.04 }); tone(c, 784, t + 0.08, 0.45, { gain: 0.04 }); tone(c, 1047, t + 0.16, 0.55, { gain: 0.02 }); },
