@@ -1,8 +1,11 @@
 ---
 name: fancyfiles
 description: Read and write a FancyFiles live document (fancyfiles.app) through its MCP link while people edit it at the same time - read before editing, write by block with complete paragraphs, reserve space with pending blocks, retry with stable block ids, never overwrite what others wrote. Use when the user gives you a fancyfiles.app/mcp/... link, has a FancyFiles connector enabled, or asks you to fill in, draft or edit a FancyFiles document.
+license: MIT
+compatibility: An MCP client with network access to https://fancyfiles.app
 metadata:
-  version: 1.0.0
+  author: fancyfiles
+  version: "1.0.0"
   homepage: https://fancyfiles.app/guia/agentes
 ---
 
