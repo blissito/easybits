@@ -129,9 +129,11 @@ export const para = (content: Html | string, first = false) =>
   h`<p style="margin:${first ? "12px" : "10px"} 0 0;font-size:15px;line-height:1.6;color:${TEXT}">${content}</p>`;
 
 // ── Remitente de los correos de FancyFiles (14-dic-2026, aprobado por bliss) ──
-// «<Nombre> vía FancyFiles» <no-reply@fancyfiles.app> cuando hay una persona detrás (invitación, mención,
-// resumen); «FancyFiles» en los avisos de sistema. fancyfiles.app está verificado en SES (DKIM propio).
-export const FANCY_FROM_ADDRESS = "no-reply@fancyfiles.app";
+// «<Nombre> vía FancyFiles» cuando hay una persona detrás (invitación, mención, resumen); «FancyFiles» en los
+// avisos de sistema. ⚠️ La dirección tiene que estar verificada en la región de SES de EasyBits (SES_REGION,
+// us-east-2): fancyfiles.app sólo lo está en us-east-1, y con ella SES rechazó TODOS los correos (14-dic).
+// Hasta verificarla allá sale de no-reply@easybits.cloud; FANCY_FROM_ADDRESS la cambia sin deploy de código.
+export const FANCY_FROM_ADDRESS = process.env.FANCY_FROM_ADDRESS || "no-reply@easybits.cloud";
 
 /** Nombre seguro para el encabezado From: sin comillas, `<>`, `\`, CR/LF ni controles; espacios juntos; ≤ 60. */
 export function safeSenderName(name: unknown): string {

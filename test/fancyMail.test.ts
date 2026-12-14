@@ -105,8 +105,8 @@ describe("texto por rol", () => {
 
 describe("remitente de FancyFiles", () => {
   it("«<Nombre> vía FancyFiles» con la dirección de fancyfiles.app", () => {
-    expect(fancySender("Héctor BlisS")).toEqual({ name: "Héctor BlisS vía FancyFiles", address: "no-reply@fancyfiles.app" });
-    expect(fancySender("")).toEqual({ name: "FancyFiles", address: "no-reply@fancyfiles.app" });
+    expect(fancySender("Héctor BlisS")).toEqual({ name: "Héctor BlisS vía FancyFiles", address: "no-reply@easybits.cloud" });
+    expect(fancySender("")).toEqual({ name: "FancyFiles", address: "no-reply@easybits.cloud" });
     expect(fancySender(undefined).name).toBe("FancyFiles");
   });
   it("sanea el nombre: sin comillas, <>, CR/LF ni encabezados inyectados; tope de 60", () => {
