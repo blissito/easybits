@@ -650,3 +650,26 @@ window.addEventListener("pageshow", function (e) { if (e.persisted) location.rel
 </body>
 </html>`;
 }
+
+export interface SignupRow { email: string; name: string | null; createdAt: number; lastLoginAt: number; logins: number; plan: string; docs: number }
+
+/** Panel de administración: quién se ha dado de alta (el índice empezó el 13-dic-2026). */
+export function adminUsersHtml(rows: SignupRow[], now = Date.now()): string {
+  const day = 86400_000;
+  const today = rows.filter((r) => now - r.createdAt < day).length;
+  const week = rows.filter((r) => now - r.createdAt < 7 * day).length;
+  const fmt = (t: number) => new Date(t).toLocaleString("es-MX", { timeZone: "America/Mexico_City", dateStyle: "medium", timeStyle: "short" });
+  const tr = rows
+    .map((r) => `<tr><td>${escHtml(r.name || "—")}</td><td>${escHtml(r.email)}</td><td>${fmt(r.createdAt)}</td><td>${fmt(r.lastLoginAt)}</td><td>${r.logins}</td><td>${r.docs}</td><td><b class="${r.plan === "Pro" ? "pro" : ""}">${escHtml(r.plan)}</b></td></tr>`)
+    .join("");
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Usuarios · FancyFiles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>body{font:14px/1.5 Inter,sans-serif;color:#111827;margin:0;padding:32px;background:#fafaf9}h1{margin:0 0 16px;font-size:22px}
+.k{display:flex;gap:12px;margin-bottom:20px}.k div{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 18px}.k b{display:block;font-size:26px}
+table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid #f1f1f1}th{font-weight:600;color:#6b7280;font-size:12.5px}
+.pro{color:#1d4ed8}small{color:#6b7280;display:block;margin-top:12px}</style></head><body>
+<h1>Usuarios de FancyFiles</h1>
+<div class="k"><div><b>${today}</b>hoy</div><div><b>${week}</b>últimos 7 días</div><div><b>${rows.length}</b>en total</div></div>
+<table><thead><tr><th>Nombre</th><th>Correo</th><th>Alta</th><th>Último acceso</th><th>Entradas</th><th>Docs</th><th>Plan</th></tr></thead><tbody>${tr || '<tr><td colspan="7">Nadie todavía.</td></tr>'}</tbody></table>
+<small>El índice empezó el 13 de diciembre de 2026: quien se dio de alta antes aparece en cuanto vuelva a entrar.</small></body></html>`;
+}

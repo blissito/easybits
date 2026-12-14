@@ -146,6 +146,16 @@ export const teamMembers = sqliteTable("team_members", {
   addedAt: integer("added_at").notNull(),
 });
 
+/** Índice global de cuentas (sólo en la instancia `index:signups`): para ver quién se dio de alta. */
+export const signups = sqliteTable("signups", {
+  email: text("email").primaryKey(),
+  u: text("u").notNull(),
+  name: text("name"),
+  createdAt: integer("created_at").notNull(),
+  lastLoginAt: integer("last_login_at").notNull(),
+  logins: integer("logins").notNull().default(1),
+});
+
 /** Documentos de ese usuario (el índice para «Mis documentos»; el documento vive en `doc:<id>`). */
 export const userDocs = sqliteTable("user_docs", {
   doc: text("doc").primaryKey(),

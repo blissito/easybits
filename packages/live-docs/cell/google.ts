@@ -2,7 +2,7 @@
 // Todo pasa en la célula: el usuario vive en su instancia `user:<hash del correo>` y la sesión es una
 // cookie firmada. EasyBits no interviene (sólo da servicios: correo, PDF, archivos).
 import { signSession, type Session } from "../src/ticket";
-import { userInstance, userKey, type HasState } from "./instances";
+import { indexInstance, userInstance, userKey, type HasState } from "./instances";
 
 export type GoogleEnv = HasState & {
   SECRET: string;
@@ -81,6 +81,10 @@ export async function finishGoogle(req: Request, env: GoogleEnv, after: AfterLog
     new Request("http://do/user/login", { method: "POST", body: JSON.stringify({ email, name, picture: me.picture }) }),
   );
   if (!up.ok) return page("No pudimos guardar tu cuenta. Inténtalo de nuevo.", 502);
+  // Índice de altas (para el panel de administración): si falla, el login sigue.
+  await indexInstance(env)
+    .fetch(new Request("http://do/index/login", { method: "POST", body: JSON.stringify({ email, u, name }) }))
+    .catch(() => null);
   const session: Session = { u, email, name, exp: Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400 };
   const to = await after(session);
   const secure = publicOrigin(url).startsWith("https:") ? "; Secure" : "";

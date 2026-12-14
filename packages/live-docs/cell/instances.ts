@@ -26,4 +26,6 @@ export async function userKey(email: string): Promise<string> {
 }
 
 /** Cada usuario de FancyFiles vive en su instancia: su perfil y la lista de sus documentos. */
+/** Índice de altas: una sola instancia para toda la app. */
+export const indexInstance = (env: HasState) => instance(env, "index:signups");
 export const userInstance = (env: HasState, key: string) => instance(env, `user:${key}`);

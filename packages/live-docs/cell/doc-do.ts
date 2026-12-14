@@ -36,7 +36,7 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "./drizzle/migrations";
 import * as schema from "./db/schema";
-import { alarms, checkpoints, docs, edits, invites, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
+import { alarms, checkpoints, docs, edits, invites, signups, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
 import { clockInstance, docInstance, type HasState } from "./instances";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
@@ -819,6 +819,21 @@ export class Docs extends DurableObject<Env> {
     }
     // Usuario de FancyFiles (instancia `user:<hash>`; el worker nunca expone estas rutas).
     if (url.pathname.startsWith("/user/")) return this.userRoute(req, url.pathname);
+    if (url.pathname === "/index/login" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { email?: string; u?: string; name?: string };
+      const email = String(b.email || "").trim().toLowerCase();
+      if (!email || !b.u) return json({ error: "faltan datos" }, 400);
+      const now = Date.now();
+      const name = b.name ? String(b.name).slice(0, 120) : null;
+      this.db
+        .insert(signups)
+        .values({ email, u: String(b.u), name, createdAt: now, lastLoginAt: now })
+        .onConflictDoUpdate({ target: signups.email, set: { name, lastLoginAt: now, logins: sql`${signups.logins} + 1` } })
+        .run();
+      return json({ ok: true });
+    }
+    if (url.pathname === "/index/list" && req.method === "GET")
+      return json({ users: this.db.select().from(signups).orderBy(desc(signups.createdAt)).limit(1000).all() });
 
     const ticketRole = (req.headers.get("x-role") || "view") as Role;
     const sub = decodeURIComponent(req.headers.get("x-sub") || "") || undefined;

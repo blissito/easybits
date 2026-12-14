@@ -22,9 +22,9 @@ import { normalizeBlock, newId, type Block } from "../src/blocks";
 // El editor del navegador (TipTap + Yjs), empaquetado por build.mjs.
 import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
 import { Docs } from "./doc-do";
-import { docInstance, userInstance, userKey, type Namespace } from "./instances";
+import { docInstance, indexInstance, userInstance, userKey, type Namespace } from "./instances";
 import { pageHtml } from "./page";
-import { docsHtml, landingHtml, planHtml } from "./landing";
+import { adminUsersHtml, docsHtml, landingHtml, planHtml } from "./landing";
 import { privacyHtml, termsHtml } from "./legal";
 import { cookie, finishGoogle, publicOrigin, SESSION_COOKIE, startGoogle, type GoogleEnv } from "./google";
 
@@ -51,6 +51,8 @@ export type Env = {
   GS_CHECK_KEY?: string;
   GS_CHECK_SECRET?: string;
   GS_URL?: string;
+  /** Correos con acceso al panel /admin/users (separados por coma). */
+  ADMIN_EMAILS?: string;
   /** Donde EasyBits recibe invitaciones firmadas. Default: el origen de CALLBACK_URL + /api/v2/live-docs/invite. */
   INVITE_URL?: string;
   EXPORT_URL?: string;
@@ -248,6 +250,23 @@ const app = {
       return Response.redirect(`${publicOrigin(url)}/docs`, 303);
     }
     // Cobro (Stripe): página del plan, pagar, administrar el pago y el webhook.
+    // Panel: quién se ha dado de alta. Sólo los correos de ADMIN_EMAILS.
+    if (p === "/admin/users") {
+      const s = await session(env, req);
+      if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
+      const admins = (env.ADMIN_EMAILS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+      if (!admins.includes(s.email.toLowerCase())) return html("<p>No autorizado.</p>", 403);
+      const { users: list } = (await (await indexInstance(env).fetch(new Request("http://do/index/list"))).json()) as {
+        users: { email: string; u: string; name: string | null; createdAt: number; lastLoginAt: number; logins: number }[];
+      };
+      const rows = await Promise.all(
+        list.slice(0, 300).map(async (r) => {
+          const plan = await planOf(env, r.u).catch(() => null);
+          return { ...r, plan: plan ? (isPro(plan) ? "Pro" : plan.teamOf ? "Equipo" : "Gratis") : "?", docs: plan?.docs ?? 0 };
+        }),
+      );
+      return html(adminUsersHtml(rows));
+    }
     if (p === "/plan") {
       const s = await session(env, req);
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
