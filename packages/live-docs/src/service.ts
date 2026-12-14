@@ -10,7 +10,7 @@ export interface LiveDocInvite {
   name: string;
   url: string;
   title: string;
-  role: "edit" | "view";
+  role: "edit" | "comment" | "view";
   expiresAt: string;
   /** Quién invita, como lo ve quien recibe. */
   from: string;
@@ -60,7 +60,7 @@ export function createLiveDocsService(a: LiveDocsAdapter) {
     return d;
   };
 
-  async function invite(d: LiveDocRecord, input: { to: string; name?: string; role?: "edit" | "view"; days?: number; from: string; fromCell?: boolean }): Promise<InviteResult> {
+  async function invite(d: LiveDocRecord, input: { to: string; name?: string; role?: "edit" | "comment" | "view"; days?: number; from: string; fromCell?: boolean }): Promise<InviteResult> {
     if (!a.invite) throw Object.assign(new Error("Esta app no manda invitaciones por correo"), { status: 501 });
     const to = String(input.to).trim().toLowerCase();
     const name = String(input.name || "").trim().slice(0, 80) || to.split("@")[0];
@@ -190,7 +190,7 @@ export function createLiveDocsService(a: LiveDocsAdapter) {
 export interface InviteResult {
   invited: string;
   name: string;
-  role: "edit" | "view";
+  role: "edit" | "comment" | "view";
   expiresAt: string;
 }
 

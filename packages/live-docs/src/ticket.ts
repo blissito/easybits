@@ -1,9 +1,9 @@
 // Ticket firmado `<payloadB64Url>.<sigB64Url>` (HMAC-SHA256 con SECRET). Lo firma EasyBits
 // (`app/.server/core/liveDocOperations.ts`, mismo formato) y lo verifica la app sin llamar a nadie.
 //   role `admin` + doc `*` = el servidor de EasyBits (crear, programar, leer todo).
-//   role `edit` / `view` = una liga del documento. `view` es sólo lectura y se aplica AQUÍ.
+//   role `edit` / `comment` / `view` = una liga del documento (`comment` comenta sin editar). `view` es sólo lectura y se aplica AQUÍ.
 
-export type Role = "admin" | "edit" | "view";
+export type Role = "admin" | "edit" | "comment" | "view";
 export interface Ticket {
   doc: string;
   role: Role;

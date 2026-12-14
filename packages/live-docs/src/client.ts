@@ -50,7 +50,7 @@ export interface ScheduleInput {
 
 export interface ShareLink {
   url: string;
-  role: "edit" | "view";
+  role: "edit" | "comment" | "view";
   expiresAt: string;
 }
 
@@ -147,15 +147,15 @@ export function createLiveDocsClient(opts: LiveDocsClientOptions) {
      * Liga del documento. Con `email` es PERSONAL: quien la abre queda registrado como esa persona (con
      * `name`). Mándala sólo a su correo: el registro vale porque nadie más la tiene.
      */
-    async shareLink(docId: string, input: { role?: "edit" | "view"; days?: number; email?: string; name?: string } = {}): Promise<ShareLink> {
-      const role: Role = input.role === "view" ? "view" : "edit";
+    async shareLink(docId: string, input: { role?: "edit" | "comment" | "view"; days?: number; email?: string; name?: string } = {}): Promise<ShareLink> {
+      const role: Role = input.role === "view" ? "view" : input.role === "comment" ? "comment" : "edit";
       const days = Math.min(Math.max(1, Math.floor(input.days ?? SHARE_DAYS_DEFAULT)), SHARE_DAYS_MAX);
       const exp = nowS() + days * 86400;
       const email = input.email?.trim().toLowerCase();
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new LiveDocsError("email no es un correo válido", 400);
       const name = input.name?.trim().slice(0, 80);
       const t = await signTicket(opts.secret, { doc: docId, role, exp, ...(email ? { sub: email, via: "personal" as const, name: name || email } : {}) });
-      return { url: `${base}/d/${encodeURIComponent(docId)}?t=${t}`, role: role as "edit" | "view", expiresAt: new Date(exp * 1000).toISOString() };
+      return { url: `${base}/d/${encodeURIComponent(docId)}?t=${t}`, role: role as "edit" | "comment" | "view", expiresAt: new Date(exp * 1000).toISOString() };
     },
 
     /** Acceso general: quién entra con una liga anónima (`invited` = nadie; sólo invitaciones personales). */

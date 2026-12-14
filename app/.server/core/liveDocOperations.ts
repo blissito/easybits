@@ -133,7 +133,7 @@ async function sendInvite(i: LiveDocInvite): Promise<void> {
   const html = `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
 <div style="max-width:520px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
 <p style="margin:0 0 6px;color:#6b7280;font-size:14px">Hola ${esc(i.name)},</p>
-<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3">${esc(i.from)} te invitó a ${i.role === "view" ? "ver" : "llenar"} «${esc(i.title)}»</h1>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3">${esc(i.from)} te invitó a ${i.role === "view" ? "ver" : i.role === "comment" ? "comentar" : "llenar"} «${esc(i.title)}»</h1>
 <p style="margin:0 0 22px;font-size:15px;line-height:1.6">Es un documento en vivo: lo editan juntos en tiempo real. Esta liga es <b>sólo tuya</b>: todo lo que escribas quedará registrado a tu nombre, con fecha y hora.</p>
 <a href="${esc(i.url)}" style="display:inline-block;background:#1d6fe0;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px">Abrir el documento</a>
 <p style="margin:22px 0 0;color:#6b7280;font-size:12.5px;line-height:1.5">No la reenvíes: quien la abra escribirá como tú. Vence el ${esc(until)}. Si no esperabas este correo, ignóralo.</p>
@@ -348,8 +348,9 @@ export async function privatizeFromCell(rawBody: string, signature: string | nul
 export async function inviteFromCell(rawBody: string, signature: string | null) {
   const secret = process.env.LIVE_DOCS_SECRET || "";
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
-  const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; at: number };
+  const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; role?: string; at: number };
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Invitación vencida", 401);
+  const role = b.role === "view" || b.role === "comment" ? b.role : "edit";
   const d = await cellDoc(String(b.doc));
   const now = Date.now();
   const recent = (inviteLog.get(d.id) ?? []).filter((t) => now - t < 3_600_000);
@@ -364,7 +365,7 @@ export async function inviteFromCell(rawBody: string, signature: string | null) 
     remove: async () => {},
     invite: sendInvite,
   });
-  return service.inviteToDoc(record(d), { to: b.email, name: b.name, role: "edit", from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
+  return service.inviteToDoc(record(d), { to: b.email, name: b.name, role, from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
 }
 
 /** Correos de «te agregaron a un equipo» por remitente y hora (tope anti-spam, como las invitaciones). */
@@ -419,4 +420,68 @@ export async function alertFromCell(rawBody: string, signature: string | null) {
 <table style="border-collapse:collapse;font-size:13px">${rows}</table></div></body></html>`;
   await sendTransactional({ to, subject: `⚠️ ${app}: ${Number(b.count) || 0} errores en ${Number(b.windowMin) || 5} min`, html });
   return { ok: true };
+}
+
+/** Correos de avisos de comentarios por destinatario y hora (tope anti-spam: la célula ya los agrupa). */
+const notifyLog = new Map<string, number[]>();
+export const NOTIFY_PER_HOUR = 30;
+export const NOTIFY_MAX_ITEMS = 20;
+
+type NotifyItem = { kind?: string; actor?: string; quote?: string; excerpt?: string; url?: string };
+const NOTIFY_VERB: Record<string, string> = {
+  mention: "te mencionó",
+  reply: "respondió",
+  assigned: "te asignó un comentario",
+  resolved: "resolvió un comentario",
+};
+
+/** El HTML del resumen (separado para probarlo): todo el texto viene escapado. */
+export function notifyHtml(b: { title: string; app: string; url: string; offUrl?: string; items: NotifyItem[] }): string {
+  const rows = b.items
+    .map((it) => {
+      const verb = NOTIFY_VERB[String(it.kind)] || "comentó";
+      const quote = it.quote ? `<div style="margin:6px 0 0;padding:2px 0 2px 10px;border-left:3px solid #fbbf24;color:#6b7280;font-size:13px">${esc(String(it.quote).slice(0, 160))}</div>` : "";
+      const excerpt = it.excerpt ? `<div style="margin:6px 0 0;font-size:14.5px;line-height:1.5">${esc(String(it.excerpt).slice(0, 300))}</div>` : "";
+      const link = /^https:\/\//.test(String(it.url || "")) ? `<a href="${esc(String(it.url))}" style="display:inline-block;margin-top:8px;color:#1d6fe0;font-size:13px;font-weight:600;text-decoration:none">Abrir el hilo →</a>` : "";
+      return `<div style="padding:14px 0;border-top:1px solid #eef0f2"><div style="font-size:14px"><b>${esc(String(it.actor || "Alguien").slice(0, 80))}</b> ${verb}</div>${quote}${excerpt}${link}</div>`;
+    })
+    .join("");
+  const off = b.offUrl && /^https:\/\//.test(b.offUrl) ? `<p style="margin:18px 0 0;color:#9ca3af;font-size:12px;line-height:1.5">¿Muchos avisos? <a href="${esc(b.offUrl)}" style="color:#6b7280">Deja de recibir correos de este documento</a>.</p>` : "";
+  return `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
+<div style="max-width:560px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
+<p style="margin:0 0 4px;color:#6b7280;font-size:13px">${esc(b.app)}</p>
+<h1 style="margin:0 0 10px;font-size:20px;line-height:1.3">Comentarios nuevos en «${esc(b.title)}»</h1>
+${rows}
+<a href="${esc(b.url)}" style="display:inline-block;margin-top:18px;background:#16130f;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:999px">Abrir el documento</a>
+${off}
+</div></body></html>`;
+}
+
+/**
+ * La célula (firmada) manda el resumen de avisos de comentarios de UNA persona en UN documento (menciones,
+ * respuestas, asignaciones, resueltos). La célula decide a quién y agrupa; aquí sólo se valida y se manda.
+ */
+export async function notifyFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { to?: string; title?: string; app?: string; url?: string; offUrl?: string; items?: NotifyItem[]; at?: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Aviso vencido", 401);
+  const to = String(b.to || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw bad("Correo inválido");
+  if (!/^https:\/\//.test(String(b.url))) throw bad("Liga inválida");
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, NOTIFY_MAX_ITEMS);
+  if (!items.length) throw bad("Sin avisos");
+  const now = Date.now();
+  const recent = (notifyLog.get(to) ?? []).filter((t) => now - t < 3_600_000);
+  if (recent.length >= NOTIFY_PER_HOUR) throw bad("Demasiados avisos en una hora para este correo", 429);
+  notifyLog.set(to, [...recent, now]);
+  const title = String(b.title || "Sin título").slice(0, 200);
+  const app = String(b.app || "Documentos vivos").slice(0, 40);
+  const html = notifyHtml({ title, app, url: String(b.url), offUrl: b.offUrl, items });
+  const first = items[0];
+  const subject = items.length === 1
+    ? `${String(first.actor || "Alguien").slice(0, 60)} ${NOTIFY_VERB[String(first.kind)] || "comentó"} en «${title.slice(0, 80)}»`
+    : `${items.length} avisos nuevos en «${title.slice(0, 80)}»`;
+  await sendTransactional({ to, subject, html });
+  return { ok: true, sent: items.length };
 }
