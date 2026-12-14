@@ -442,6 +442,7 @@ export function docsHtml(
   items: { doc: string; url: string; title: string; createdAt: number }[],
   plan?: Plan,
   shared: { doc: string; url: string; title: string; at: number; by: string | null }[] = [],
+  trash: { doc: string; title: string; trashedAt: number }[] = [],
 ): string {
   const pro = plan ? isPro(plan) : false;
   const left = plan ? Math.max(0, FREE_DOCS - plan.docs) : FREE_DOCS;
@@ -466,13 +467,19 @@ export function docsHtml(
         .map((d) => `<div class="item"><a class="card" href="${escHtml(d.url)}">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">${d.by ? `De ${escHtml(d.by)}` : fmt(d.at)}</span></a></div>`)
         .join("")}</div>`
     : "";
+  // Papelera: cada documento con cuántos días le quedan, «Restaurar» y «Eliminar ya».
+  const daysLeft = (at: number) => Math.max(1, Math.ceil((at + 7 * 86400_000 - Date.now()) / 86400_000));
+  const trashCard = (d: { doc: string; title: string; trashedAt: number }) =>
+    `<div class="item trashed" data-doc="${escHtml(d.doc)}"><div class="card">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">Se borra en ${daysLeft(d.trashedAt)} ${daysLeft(d.trashedAt) === 1 ? "día" : "días"}</span>
+      <span class="tacts"><form method="post" action="/docs/restore" class="restore"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit">Restaurar</button></form><form method="post" action="/docs/purge" class="purge" data-title="${escHtml(d.title)}"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit">Eliminar</button></form></span></div></div>`;
+  const trashHtml = `<section class="trash"${trash.length ? "" : " hidden"}><h2 class="sh">Papelera <small>se vacía sola a los 7 días</small></h2><div class="grid tgrid">${trash.map(trashCard).join("")}</div></section>`;
   const list = items.length || slots
     ? `<div class="grid">${items
         .map(
           (d) => `<div class="item"><a class="card" href="${escHtml(d.url)}">${folder(true)}<span class="ttl">${escHtml(d.title)}</span><span class="when">${fmt(d.createdAt)}</span></a><form method="post" action="/docs/delete" class="del" data-title="${escHtml(d.title)}"><input type="hidden" name="doc" value="${escHtml(d.doc)}"><button type="submit" title="${t.del}" aria-label="${t.del}">×</button></form></div>`,
         )
-        .join("")}${slotHtml}</div>${sharedHtml}`
-    : `<p class="none" data-t="empty">${t.empty}</p>${sharedHtml}`;
+        .join("")}${slotHtml}</div>${sharedHtml}${trashHtml}`
+    : `<p class="none" data-t="empty">${t.empty}</p>${sharedHtml}${trashHtml}`;
   return `<!doctype html>
 <html lang="es-MX">
 <head>
@@ -554,7 +561,9 @@ export function docsHtml(
   .ask-in .btns { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
   .ask-in .btns button { min-height:44px; border-radius:999px; padding:0 20px; font:600 14px Geist, sans-serif; cursor:pointer; }
   .ask-in .no { border:1px solid var(--line); background:#fff; color:var(--ink); } .ask-in .no:hover { background:#f6f4ef; }
-  .ask-in .yes { border:0; background:#b42318; color:#fff; } .ask-in .yes:hover { background:#912018; } .ask-in .yes[disabled] { opacity:.7; cursor:progress; }
+  .ask-in .yes { border:0; background:var(--ink); color:#fff; } .ask-in .yes:hover { background:#2b2620; }
+  .ask.danger .ask-in .yes { background:#b42318; } .ask.danger .ask-in .yes:hover { background:#912018; }
+  .ask:not(.danger) .ic svg path:first-child { fill:#f1e7d6; } .ask:not(.danger) .ic svg path + path { stroke:#857d72; } .ask-in .yes[disabled] { opacity:.7; cursor:progress; }
   @media (max-width:640px) { .ask-in .btns { flex-direction:column-reverse; } .ask-in .btns button { width:100%; } }
   @media (max-width:640px) {
     dialog.pro { width:100vw; max-width:100vw; margin:auto 0 0; border-radius:20px 20px 0 0; max-height:92dvh; padding-bottom:env(safe-area-inset-bottom); }
@@ -562,6 +571,12 @@ export function docsHtml(
     dialog.pro[open]:not(.closing) { animation:up .36s cubic-bezier(.16,1,.3,1), sheen 1.1s .22s cubic-bezier(.65,0,.35,1) both; } @keyframes up { from { transform:translateY(100%); } }
     dialog.pro.closing { animation:down .24s ease-in both; } @keyframes down { to { transform:translateY(100%); } }
   }
+  /* Papelera: carpetas apagadas, con sus dos botones */
+  .trashed .card { cursor:default; } .trashed .folder { filter:grayscale(.85) opacity(.7); } .trashed:hover .card { background:var(--card); border-color:var(--line); }
+  .tacts { display:flex; gap:6px; margin-top:6px; } .tacts form { margin:0; }
+  .tacts button { white-space:nowrap; border:1px solid var(--line); background:var(--card); border-radius:999px; padding:.35em .8em; font:500 12.5px Geist, sans-serif; cursor:pointer; color:var(--ink); }
+  .tacts .restore button:hover { border-color:#f1d8a8; background:#fffaf0; } .tacts .purge button { color:#b42318; } .tacts .purge button:hover { border-color:#f3c5c0; background:#fff5f4; }
+  h2.sh small { font-size:13px; font-weight:400; color:var(--muted); margin-left:.4em; }
   h2.sh { font-size:19px; letter-spacing:-.015em; margin:40px 0 14px; }
   .inside { position:absolute; left:14%; right:14%; top:22%; height:50%; border-radius:6px; background:#fff; border:1px solid #eadfcf;
     padding:9% 10%; display:flex; flex-direction:column; gap:12%; opacity:0; transform:translateY(30%);
@@ -594,8 +609,8 @@ export function docsHtml(
 </script>
 ${plan && !pro ? `<dialog class="pro ask" id="askDlg" role="alertdialog" aria-labelledby="askT"><div class="ask-in">
   <div class="ic" aria-hidden="true"><svg viewBox="0 0 180 156"><path d="M8 26 Q8 16 18 16 H66 Q72 16 75 20 L84 30 H162 Q172 30 172 40 V148 H8 Z" fill="#f3d9d6"/><path d="M62 70 L118 126 M118 70 L62 126" stroke="#b42318" stroke-width="12" stroke-linecap="round"/></svg></div>
-  <h2 id="askT"></h2><p>${t.delBody}</p>
-  <div class="btns"><button type="button" class="no">Cancelar</button><button type="button" class="yes">Borrar</button></div>
+  <h2 id="askT"></h2><p id="askB"></p>
+  <div class="btns"><button type="button" class="no">Cancelar</button><button type="button" class="yes"></button></div>
 </div></dialog>
 <dialog class="pro" id="proDlg" aria-label="Pasar a Pro"><button class="close" type="button" aria-label="Cerrar">×</button>${upgradeCard(plan)}</dialog>${UPGRADE_ASSETS}` : ""}
 <script>
@@ -608,26 +623,36 @@ ${plan && !pro ? `<dialog class="pro ask" id="askDlg" role="alertdialog" aria-la
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
     x.classList.add("closing"); setTimeout(done, 240);
   }
-  // Borrar: el ConfirmDialog de Ghosty Studio en vez del confirm() del navegador.
+  // Confirmar (port del ConfirmDialog de Ghosty Studio, en vez del confirm() del navegador). Dos casos:
+  // mandar a la papelera (se puede deshacer, botón oscuro) y eliminar ya (irreversible, botón rojo).
   var ask = document.getElementById("askDlg"), pending = null;
-  document.querySelectorAll("form.del").forEach(function (f) {
-    f.addEventListener("submit", function (e) {
-      if (f.dataset.ok) return;
-      e.preventDefault(); pending = f;
-      document.getElementById("askT").textContent = "¿Borrar «" + f.dataset.title + "»?";
-      var y = ask.querySelector(".yes"); y.disabled = false; y.textContent = "Borrar";
-      ask.showModal(); ask.querySelector(".no").focus();
-    });
+  var ASK = {
+    del: { t: function (n) { return "¿Mandar «" + n + "» a la papelera?"; }, b: "Podrás restaurarlo durante 7 días. Después se borra para siempre, con sus imágenes.", y: "Mover a la papelera", busy: "Moviendo…", danger: false },
+    purge: { t: function (n) { return "¿Eliminar «" + n + "» para siempre?"; }, b: "Se borran también sus imágenes y su historial. No se puede deshacer.", y: "Eliminar", busy: "Eliminando…", danger: true },
+  };
+  window.ffAsk = function (f) {
+    var k = f.classList.contains("purge") ? "purge" : "del", c = ASK[k];
+    pending = f;
+    document.getElementById("askT").textContent = c.t(f.dataset.title);
+    document.getElementById("askB").textContent = c.b;
+    var y = ask.querySelector(".yes"); y.disabled = false; y.textContent = c.y; y.dataset.busy = c.busy;
+    ask.classList.toggle("danger", c.danger);
+    ask.showModal(); ask.querySelector(".no").focus();
+  };
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (!f.matches || !f.matches("form.del, form.purge") || f.dataset.ok) return;
+    e.preventDefault(); window.ffAsk(f);
   });
   ask.querySelector(".no").addEventListener("click", function () { shutDlg(ask); });
   ask.addEventListener("click", function (e) { if (e.target === ask) shutDlg(ask); });
   ask.addEventListener("cancel", function (e) { e.preventDefault(); shutDlg(ask); });
   ask.querySelector(".yes").addEventListener("click", function () {
     if (!pending) return;
-    this.disabled = true; this.textContent = "Borrando…";
+    this.disabled = true; this.textContent = this.dataset.busy;
     var f = pending;
-    // Con Motion: borra sin recargar y anima (ver el módulo de abajo); sin él, el envío normal.
-    if (window.ffDelete) window.ffDelete(f, function () { shutDlg(ask); });
+    // Con Motion: sin recargar y animado (módulo de abajo); sin él, el envío normal.
+    if (window.ffAct) window.ffAct(f, function () { shutDlg(ask); });
     else { f.dataset.ok = "1"; f.requestSubmit(); }
   });
   var d = document.getElementById("proDlg");
@@ -646,7 +671,7 @@ ${plan && !pro ? `<dialog class="pro ask" id="askDlg" role="alertdialog" aria-la
   d.addEventListener("cancel", function (e) { e.preventDefault(); shut(); });
 })();
 </script>
-<template id="slotTpl"><form method="post" action="/new" class="item slot"><button class="card" type="submit">${folder(false)}<span class="ttl">${t.newdoc}</span><span class="when">Libre</span></button></form></template>
+<template id="folderTpl">${folder(true)}</template><template id="slotTpl"><form method="post" action="/new" class="item slot"><button class="card" type="submit">${folder(false)}<span class="ttl">${t.newdoc}</span><span class="when">Libre</span></button></form></template>
 <script>
 document.documentElement.classList.add("pre");
 setTimeout(function () { document.documentElement.classList.remove("pre"); }, 1500);
@@ -687,42 +712,90 @@ function flip(before) {
   }
 }
 
-window.ffDelete = async (form, closeAsk) => {
-  const item = form.closest(".item"), grid = item.parentElement;
+const folderHtml = () => document.getElementById("folderTpl").innerHTML;
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const post = async (form) => {
   const res = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { accept: "application/json" } }).catch(() => null);
-  const ok = res && res.ok && (await res.json().catch(() => null))?.ok;
-  if (!ok) { form.dataset.ok = "1"; form.requestSubmit(); return; } // que el servidor muestre el error
-  closeAsk();
-  if (reduce) return location.reload();
-  await new Promise((r) => setTimeout(r, 200));
-  const folder = item.querySelector(".folder");
-  // tiembla, se encoge con giro y se deshace en chispas
+  const j = res && res.ok ? await res.json().catch(() => null) : null;
+  return j && j.ok ? j : null;
+};
+const mainGrid = () => document.querySelector(".grid:not(.tgrid)");
+const trashSec = () => document.querySelector("section.trash");
+function pillBy(delta) {
+  const pill = document.querySelector(".plan[data-left]");
+  if (!pill) return;
+  const left = Math.max(0, Math.min(MAX_FREE, Number(pill.dataset.left) + delta));
+  pill.dataset.left = left;
+  pill.querySelector(".left").textContent = left === 0 ? "sin documentos libres" : left + " de " + MAX_FREE + " libres";
+  animate(pill, { scale: [1, 1.08, 1] }, { duration: 0.4 });
+}
+/** Saca una tarjeta con temblor + chispas + encogerse, y reacomoda su rejilla con resorte. */
+async function vanish(item, colors) {
+  const grid = item.parentElement, folder = item.querySelector(".folder");
   await animate(folder, { rotate: [0, -10, 9, -7, 5, -2, 0], x: [0, -3, 3, -2, 2, 0] }, { duration: 0.45 }).finished;
-  sparks(folder, 16, ["#d9cfbf", "#e2951b", "#b42318", "#f5a623", "#c7bba6"]);
+  sparks(folder, 16, colors);
   await animate(item, { scale: [1, 1.08, 0], rotate: [0, 0, 18], opacity: [1, 1, 0], filter: ["blur(0px)", "blur(0px)", "blur(8px)"] }, { duration: 0.42, ease: "easeIn" }).finished;
   const rest = [...grid.children].filter((e) => e !== item);
   const before = new Map(rest.map((e) => [e, e.getBoundingClientRect()]));
   item.remove();
-  // el lugar que se liberó aparece como carpeta vacía (plan gratis)
-  const slots = grid.querySelectorAll(".slot").length;
-  let fresh = null;
-  if (!pro && slots < MAX_FREE) {
-    fresh = document.getElementById("slotTpl").content.firstElementChild.cloneNode(true);
-    grid.append(fresh); wireSlot(fresh);
-  }
-  flip(before);
-  if (fresh) {
-    animate(fresh, { scale: [0, 1.12, 0.96, 1], opacity: [0, 1, 1, 1], rotate: [-12, 4, 0, 0] }, { duration: 0.75, delay: 0.15, ease: [0.34, 1.56, 0.64, 1] });
-    setTimeout(() => sparks(fresh.querySelector(".folder"), 10), 380);
-  }
-  const pill = document.querySelector(".plan[data-left]");
-  if (pill) {
-    const left = Math.min(MAX_FREE, Number(pill.dataset.left) + 1);
-    pill.dataset.left = left;
-    pill.querySelector(".left").textContent = left + " de " + MAX_FREE + " libres";
-    animate(pill, { scale: [1, 1.08, 1] }, { duration: 0.4 });
+  return () => flip(before);
+}
+const popIn = (el, delay = 0.1) => animate(el, { scale: [0, 1.12, 0.96, 1], opacity: [0, 1, 1, 1], rotate: [-12, 4, 0, 0] }, { duration: 0.75, delay, ease: [0.34, 1.56, 0.64, 1] });
+
+window.ffAct = async (form, closeAsk) => {
+  const j = await post(form);
+  if (!j) { closeAsk && closeAsk(); form.dataset.ok = "1"; form.requestSubmit(); return; } // que el servidor diga el error
+  closeAsk && closeAsk();
+  if (reduce) return location.reload();
+  await new Promise((r) => setTimeout(r, 200));
+  const item = form.closest(".item");
+  if (form.classList.contains("del")) {
+    // a la papelera: se va con chispas y reaparece, apagada, en «Papelera»
+    const title = item.querySelector(".ttl").textContent, doc = form.querySelector("input[name=doc]").value;
+    const settle = await vanish(item, ["#d9cfbf", "#e2951b", "#857d72", "#f5a623", "#c7bba6"]);
+    let fresh = null;
+    if (!pro && mainGrid().querySelectorAll(".slot").length < MAX_FREE) {
+      fresh = document.getElementById("slotTpl").content.firstElementChild.cloneNode(true);
+      mainGrid().append(fresh); wireSlot(fresh);
+    }
+    settle();
+    if (fresh) { popIn(fresh, 0.15); setTimeout(() => sparks(fresh.querySelector(".folder"), 10), 380); }
+    pillBy(+1);
+    const sec = trashSec(); sec.hidden = false;
+    const t = document.createElement("div");
+    t.className = "item trashed"; t.dataset.doc = doc;
+    t.innerHTML = '<div class="card">' + folderHtml() + '<span class="ttl">' + esc(title) + '</span><span class="when">Se borra en 7 días</span><span class="tacts"><form method="post" action="/docs/restore" class="restore"><input type="hidden" name="doc" value="' + esc(doc) + '"><button type="submit">Restaurar</button></form><form method="post" action="/docs/purge" class="purge" data-title="' + esc(title) + '"><input type="hidden" name="doc" value="' + esc(doc) + '"><button type="submit">Eliminar</button></form></span></div>';
+    sec.querySelector(".tgrid").prepend(t);
+    animate(t, { y: [-60, 6, 0], opacity: [0, 1, 1], scale: [0.6, 1.05, 1], rotate: [10, -3, 0] }, { duration: 0.7, delay: 0.25, ease: [0.34, 1.4, 0.64, 1] });
+  } else if (form.classList.contains("purge")) {
+    const settle = await vanish(item, ["#b42318", "#f3c5c0", "#857d72", "#e2951b"]);
+    settle();
+    if (!trashSec().querySelector(".item")) setTimeout(() => animate(trashSec(), { opacity: [1, 0] }, { duration: 0.3 }).finished.then(() => { trashSec().hidden = true; trashSec().style.opacity = ""; }), 350);
+  } else {
+    // restaurar: sube de la papelera y vuelve a «Mis documentos» al principio, con chispas ámbar
+    const settle = await vanish(item, ["#fde68a", "#f5a623", "#e2951b", "#fbbf24"]);
+    settle();
+    if (!trashSec().querySelector(".item")) trashSec().hidden = true;
+    const g = mainGrid();
+    const slot = g.querySelector(".slot:last-of-type");
+    const card = document.createElement("div");
+    card.className = "item";
+    const date = new Date(j.updatedAt).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+    card.innerHTML = '<a class="card" href="' + esc(j.url) + '">' + folderHtml() + '<span class="ttl">' + esc(j.title) + '</span><span class="when">' + esc(date) + '</span></a><form method="post" action="/docs/delete" class="del" data-title="' + esc(j.title) + '"><input type="hidden" name="doc" value="' + esc(j.doc) + '"><button type="submit" title="Borrar" aria-label="Borrar">×</button></form>';
+    const before = new Map([...g.children].map((e) => [e, e.getBoundingClientRect()]));
+    if (slot && !pro) slot.remove();
+    g.prepend(card);
+    flip(before);
+    popIn(card, 0.05);
+    setTimeout(() => sparks(card.querySelector(".folder"), 14), 300);
+    if (!pro) pillBy(-1);
   }
 };
+document.addEventListener("submit", (e) => {
+  const f = e.target;
+  if (!f.matches || !f.matches("form.restore") || f.dataset.ok || reduce) return;
+  e.preventDefault(); f.querySelector("button").disabled = true; window.ffAct(f);
+});
 
 function wireSlot(f) {
   f.addEventListener("submit", async (e) => {

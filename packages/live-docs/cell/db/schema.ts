@@ -20,6 +20,8 @@ export const docs = sqliteTable("docs", {
   authors: text("authors").notNull().default("[]"),
   /** Acceso general de las ligas anónimas: invited | view | edit. */
   access: text("access").notNull().default("edit"),
+  /** En la papelera desde (ms): nadie lo abre; una alarma lo borra del todo a los 7 días. */
+  trashedAt: integer("trashed_at"),
 });
 
 /** Estado del Y.Doc: un update por fila, compactado cada tanto. */
@@ -180,4 +182,6 @@ export const userDocs = sqliteTable("user_docs", {
   title: text("title").notNull(),
   role: text("role").notNull().default("owner"),
   createdAt: integer("created_at").notNull(),
+  /** En la papelera desde (ms); no cuenta para el límite gratis. */
+  trashedAt: integer("trashed_at"),
 });

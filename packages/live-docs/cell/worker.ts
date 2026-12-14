@@ -219,6 +219,11 @@ async function accessOf(env: Env, id: string, t: Ticket, src: Request): Promise<
   return r.json();
 }
 
+const TRASHED_PAGE = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>En la papelera</title>
+<body style="font:16px/1.5 Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#111827"><div style="max-width:420px;text-align:center;padding:24px">
+<h1 style="font-size:22px;margin:0 0 8px">Este documento está en la papelera</h1><p style="color:#6b7280;margin:0 0 18px">Quien lo creó puede restaurarlo desde «Mis documentos» durante 7 días; después se borra.</p>
+<a href="/docs" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;border-radius:999px;padding:.7em 1.3em;font-weight:600">Ir a mis documentos</a></div></body></html>`;
+
 const NO_ACCESS_PAGE = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sin acceso</title>
 <body style="font:16px/1.5 Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#111827">
 <div style="background:#fff;border-radius:16px;padding:32px;max-width:400px;box-shadow:0 10px 30px rgba(15,23,42,.08);text-align:center">
@@ -262,22 +267,42 @@ const app = {
       return Response.redirect(await newDocFor(env, req, publicOrigin(url), s), 303);
     }
     // Borrar uno de MIS documentos: el documento, sus imágenes en EasyBits (sin blobs huérfanos) y la fila de la lista.
-    if (p === "/docs/delete" && req.method === "POST") {
+    // Papelera (como Drive): «delete» la manda 7 días, «restore» la saca, «purge» la borra ya del todo.
+    if ((p === "/docs/delete" || p === "/docs/restore" || p === "/docs/purge") && req.method === "POST") {
       const s = await session(env, req);
       if (!s) return json({ error: "sin sesión" }, 401);
       const origin = req.headers.get("origin");
       if (origin && origin !== publicOrigin(url)) return json({ error: "origen" }, 403);
       const doc = String((await req.formData().catch(() => null))?.get("doc") || "");
-      const mine = (await (await userInstance(env, s.u).fetch(new Request("http://do/user/docs"))).json()) as { docs: { doc: string }[] };
-      if (!mine.docs.some((d) => d.doc === doc)) return json({ error: "no es tuyo" }, 404);
-      // Primero las imágenes: si EasyBits no responde, no se borra nada (nunca quedan blobs huérfanos).
-      if (!(await purgeImages(env, doc))) return html(`<p style="font:16px system-ui;padding:40px">No se pudo borrar ahora. Intenta en un momento. <a href="/docs">Volver</a></p>`, 503);
+      const mine = (await (await userInstance(env, s.u).fetch(new Request("http://do/user/docs"))).json()) as { docs: { doc: string; title: string }[] };
+      const row = mine.docs.find((d) => d.doc === doc);
+      if (!row) return json({ error: "no es tuyo" }, 404);
+      const wantsJson = (req.headers.get("accept") || "").includes("application/json");
       const t: Ticket = { doc, role: "admin", exp: Math.floor(Date.now() / 1000) + 60, sub: s.email };
-      const del = await toDo(env, `/doc?id=${doc}`, t, req, { method: "DELETE" });
-      if (!del.ok && del.status !== 404) return json({ error: "no se pudo borrar" }, 502);
-      await userInstance(env, s.u).fetch(new Request(`http://do/user/docs?doc=${doc}`, { method: "DELETE" }));
-      // La lista anima el borrado sin recargar (pide JSON); sin JS, vuelve a /docs.
-      if ((req.headers.get("accept") || "").includes("application/json")) return json({ ok: true });
+      const userTrash = (at: number | null) =>
+        userInstance(env, s.u).fetch(new Request("http://do/user/docs/trash", { method: "POST", body: JSON.stringify({ doc, at }) }));
+      let out: Record<string, unknown> = { ok: true };
+      if (p === "/docs/delete") {
+        const r = await toDo(env, `/trash?id=${doc}`, t, req, { method: "POST" });
+        if (!r.ok) return json({ error: "no se pudo mandar a la papelera" }, 502);
+        const j = (await r.json()) as { trashedAt: number; purgeAt: number };
+        await userTrash(j.trashedAt);
+        out = { ok: true, ...j };
+      } else if (p === "/docs/restore") {
+        const r = await toDo(env, `/trash?id=${doc}`, t, req, { method: "DELETE" });
+        if (!r.ok) return json({ error: "no se pudo restaurar" }, 502);
+        await userTrash(null);
+        const m = (await docInstance(env, doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${doc}`)).then((r) => r.json()).catch(() => ({}))) as { title?: string; updatedAt?: number };
+        out = { ok: true, doc, title: m.title || row.title, updatedAt: m.updatedAt || Date.now(), url: await ownerLink(env, publicOrigin(url), s, doc) };
+      } else {
+        // Primero las imágenes: si EasyBits no responde, no se borra nada (nunca quedan blobs huérfanos).
+        if (!(await purgeImages(env, doc))) return wantsJson ? json({ error: "No se pudo borrar ahora" }, 503) : html(`<p style="font:16px system-ui;padding:40px">No se pudo borrar ahora. Intenta en un momento. <a href="/docs">Volver</a></p>`, 503);
+        const del = await toDo(env, `/doc?id=${doc}`, t, req, { method: "DELETE" });
+        if (!del.ok && del.status !== 404) return json({ error: "no se pudo borrar" }, 502);
+        await userInstance(env, s.u).fetch(new Request(`http://do/user/docs?doc=${doc}`, { method: "DELETE" }));
+      }
+      // La lista anima sin recargar (pide JSON); sin JS, vuelve a /docs.
+      if (wantsJson) return json(out);
       return Response.redirect(`${publicOrigin(url)}/docs`, 303);
     }
     // Cobro (Stripe): página del plan, pagar, administrar el pago y el webhook.
@@ -392,12 +417,12 @@ const app = {
       const s = await session(env, req);
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
       const r = await userInstance(env, s.u).fetch(new Request("http://do/user/docs"));
-      const { docs } = (await r.json()) as { docs: { doc: string; title: string; createdAt: number }[] };
+      const { docs } = (await r.json()) as { docs: { doc: string; title: string; createdAt: number; trashedAt?: number | null }[] };
       const items = await Promise.all(
         docs.map(async (d) => {
           const m = (await docInstance(env, d.doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${d.doc}`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { title: string; updatedAt: number } | null;
           await claimOwner(env, d.doc, s.u); // documentos de antes de guardar el dueño
-          return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: await ownerLink(env, publicOrigin(url), s, d.doc) };
+          return { ...d, title: m?.title || d.title, createdAt: m?.updatedAt || d.createdAt, url: d.trashedAt ? "" : await ownerLink(env, publicOrigin(url), s, d.doc) };
         }),
       );
       const { shares: list } = (await (await indexInstance(env).fetch(new Request(`http://do/index/shares?email=${encodeURIComponent(s.email)}`))).json()) as {
@@ -412,12 +437,13 @@ const app = {
             .map(async (x) => {
               const r = await docInstance(env, x.doc).fetch(new Request(`${DO_ORIGIN}/meta?id=${x.doc}`)).catch(() => null);
               if (!r?.ok) return null; // borrado: no se lista
-              const m = (await r.json()) as { title: string; updatedAt: number };
+              const m = (await r.json()) as { title: string; updatedAt: number; trashedAt?: number | null };
+              if (m.trashedAt) return null; // en la papelera de su dueño
               return { doc: x.doc, title: m.title, at: m.updatedAt || x.at, by: x.by, url: `/open/${x.doc}` };
             }),
         )
       ).filter((x) => x !== null);
-      return html(docsHtml(s, items, await effectivePlan(env, s.u), shared));
+      return html(docsHtml(s, items.filter((d) => !d.trashedAt), await effectivePlan(env, s.u), shared, items.filter((d) => d.trashedAt).map((d) => ({ doc: d.doc, title: d.title, trashedAt: d.trashedAt! }))));
     }
     // Search Console: comprueba que fancyfiles.app es nuestro (lo pide Google para verificar la marca del login).
     if (p === "/google670f639721f8e71f.html") return new Response("google-site-verification: google670f639721f8e71f.html", { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -464,6 +490,8 @@ const app = {
     if (m) {
       const t = await verifyTicket(env.SECRET, url.searchParams.get("t"), m[1]);
       if (!t || t.via === "agent") return new Response("Liga vencida o inválida.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const meta = (await docInstance(env, m[1]).fetch(new Request(`${DO_ORIGIN}/meta?id=${m[1]}`)).then((r) => r.json()).catch(() => ({}))) as { trashedAt?: number | null };
+      if (meta.trashedAt) return new Response(TRASHED_PAGE, { status: 410, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       // Con sesión abriendo una liga general: entra como su cuenta (sin pedir nombre) y queda en sus compartidos.
       const s = !t.via && t.role !== "admin" ? await session(env, req) : null;
       if (s) {

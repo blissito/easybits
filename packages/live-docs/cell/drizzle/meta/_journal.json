@@ -43,6 +43,13 @@
       "when": 1797207394205,
       "tag": "0005_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797209081514,
+      "tag": "0006_trash",
+      "breakpoints": true
     }
   ]
 }

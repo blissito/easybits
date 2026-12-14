@@ -31,13 +31,13 @@
  * COMPACT_EVERY. Alarmas: las de la instancia (`ctx.storage.setAlarm` → `alarm()`).
  */
 import { DurableObject } from "cloudflare:workers";
-import { and, asc, count, desc, eq, gt, lte, max, min, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, isNull, lte, max, min, sql } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import migrations from "./drizzle/migrations";
 import * as schema from "./db/schema";
 import { alarms, checkpoints, docs, edits, invites, shares, signups, teamMembers, userDocs, users, wakeups, yclients, yupdates } from "./db/schema";
-import { clockInstance, docInstance, type HasState } from "./instances";
+import { clockInstance, docInstance, userInstance, type HasState } from "./instances";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
@@ -60,7 +60,12 @@ export type AlarmAction =
   /** Trae una URL y escribe el resultado en un bloque. `template` usa `{{ruta.en.json}}`. */
   | { type: "fetch"; url: string; block: string; template?: string }
   /** Avisa a quien publicó la app (para acciones con agente). */
-  | { type: "callback"; data?: unknown };
+  | { type: "callback"; data?: unknown }
+  /** Papelera vencida: borra el documento, sus imágenes y su lugar en «Mis documentos». */
+  | { type: "purge" };
+
+/** Días que un documento espera en la papelera antes de borrarse del todo. */
+export const TRASH_MS = 7 * 86400_000;
 
 type Role = "admin" | "edit" | "view";
 interface Conn {
@@ -661,8 +666,47 @@ export class Docs extends DurableObject<Env> {
     await this.scheduleNext();
   }
 
+  /** Borra el documento de esta instancia (datos, autoría, alarmas y agentes). */
+  private async wipe(id: string) {
+    const room = this.rooms.get(id);
+    if (room) {
+      for (const ws of [...room.conns.keys()]) this.close(room, ws);
+      room.doc.destroy();
+      this.rooms.delete(id);
+    }
+    this.ctx.storage.transactionSync(() => {
+      for (const t of [yupdates, edits, yclients, checkpoints, invites, alarms]) this.db.delete(t).where(eq(t.doc, id)).run();
+      this.db.delete(docs).where(eq(docs.id, id)).run();
+    });
+    await this.ctx.storage.delete(`agents:${id}`);
+    await this.scheduleNext();
+  }
+
+  /** Papelera vencida: imágenes en EasyBits (si falla, reintenta en 1 h), documento y su lugar del dueño. */
+  private async purgeTrashed(doc: string) {
+    const head = this.head(doc);
+    if (!head?.trashedAt) return; // lo restauraron
+    if (this.env.CALLBACK_URL) {
+      const payload = JSON.stringify({ doc, at: Date.now() });
+      const r = await fetch(new URL("/api/v2/live-docs/purge", this.env.CALLBACK_URL).href, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-eb-signature": await signBody(this.env.SECRET, payload) },
+        body: payload,
+      }).catch(() => null);
+      if (!r?.ok) {
+        this.db.insert(alarms).values({ id: `purge:${doc}:${Date.now()}`, doc, at: Date.now() + 3600_000, action: JSON.stringify({ type: "purge" }) }).run();
+        throw new Error(`purge imágenes ${r?.status ?? "red"}`);
+      }
+    }
+    const owner = await this.ctx.storage.get<string>(`owner:${doc}`);
+    await this.wipe(doc);
+    await this.ctx.storage.delete(`owner:${doc}`);
+    if (owner) await userInstance(this.env, owner).fetch(new Request(`http://do/user/docs?doc=${encodeURIComponent(doc)}`, { method: "DELETE" })).catch(() => null);
+  }
+
   private async fire(doc: string, alarmId: string, action: AlarmAction) {
     if (!this.head(doc)) return;
+    if (action.type === "purge") return this.purgeTrashed(doc);
     if (action.type === "fetch") {
       const r = await fetch(action.url, { headers: { "user-agent": "easybits-live-docs/1" } });
       if (!r.ok) throw new Error(`fetch ${r.status}`);
@@ -704,6 +748,12 @@ export class Docs extends DurableObject<Env> {
       const rows = this.db.select().from(userDocs).orderBy(desc(userDocs.createdAt)).limit(500).all();
       return json({ docs: rows });
     }
+    if (path === "/user/docs/trash" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { doc?: string; at?: number | null };
+      if (!b.doc) return json({ error: "falta doc" }, 400);
+      this.db.update(userDocs).set({ trashedAt: typeof b.at === "number" ? b.at : null }).where(eq(userDocs.doc, b.doc)).run();
+      return json({ ok: true });
+    }
     if (path === "/user/docs" && req.method === "POST") {
       const b = (await req.json().catch(() => ({}))) as { doc?: string; title?: string };
       if (!b.doc) return json({ error: "falta doc" }, 400);
@@ -714,7 +764,7 @@ export class Docs extends DurableObject<Env> {
     // Plan de cobro del usuario (lo escribe el webhook de Stripe; lo lee el worker para el límite gratis).
     if (path === "/user/plan" && req.method === "GET") {
       const u = this.db.select().from(users).limit(1).get();
-      const docsN = this.db.select({ n: count() }).from(userDocs).get()?.n ?? 0;
+      const docsN = this.db.select({ n: count() }).from(userDocs).where(isNull(userDocs.trashedAt)).get()?.n ?? 0;
       const members = this.db.select({ n: count() }).from(teamMembers).get()?.n ?? 0;
       return json({
         email: u?.email ?? null,
@@ -815,7 +865,7 @@ export class Docs extends DurableObject<Env> {
     }
     if (url.pathname === "/meta") {
       const h = this.head(id);
-      return h ? json({ title: h.title, updatedAt: h.updatedAt }) : json({ error: "not found" }, 404);
+      return h ? json({ title: h.title, updatedAt: h.updatedAt, trashedAt: h.trashedAt ?? null }) : json({ error: "not found" }, 404);
     }
     // Usuario de FancyFiles (instancia `user:<hash>`; el worker nunca expone estas rutas).
     if (url.pathname.startsWith("/user/")) return this.userRoute(req, url.pathname);
@@ -865,6 +915,31 @@ export class Docs extends DurableObject<Env> {
     const exists = id && this.head(id);
     const role = exists ? effectiveRole(ticketRole, who.via === "link" || who.via === "account" ? "link" : "personal", this.access(id)) : ticketRole;
     if (!role) return json({ error: "Esta liga ya no da acceso: pide una invitación a quien te la mandó", code: "invited_only" }, 403);
+    // En la papelera nadie lo abre (como Drive): sólo el worker (admin) lo restaura o lo borra.
+    if (exists && exists.trashedAt && ticketRole !== "admin") return json({ error: "Este documento está en la papelera", code: "trashed" }, 410);
+
+    // Papelera: POST lo manda (y programa su borrado a los 7 días), DELETE lo restaura.
+    if (url.pathname === "/trash") {
+      if (!exists) return json({ error: "not found" }, 404);
+      if (ticketRole !== "admin") return json({ error: "forbidden" }, 403);
+      const purgeId = `purge:${id}`;
+      if (req.method === "POST") {
+        const at = Date.now();
+        this.db.update(docs).set({ trashedAt: at }).where(eq(docs.id, id)).run();
+        const room = this.rooms.get(id);
+        if (room) for (const ws of [...room.conns.keys()]) this.close(room, ws);
+        this.db.insert(alarms).values({ id: purgeId, doc: id, at: at + TRASH_MS, action: JSON.stringify({ type: "purge" }) })
+          .onConflictDoUpdate({ target: alarms.id, set: { at: at + TRASH_MS } }).run();
+        await this.scheduleNext();
+        return json({ ok: true, trashedAt: at, purgeAt: at + TRASH_MS });
+      }
+      if (req.method === "DELETE") {
+        this.db.update(docs).set({ trashedAt: null }).where(eq(docs.id, id)).run();
+        this.db.delete(alarms).where(eq(alarms.id, purgeId)).run();
+        await this.scheduleNext();
+        return json({ ok: true });
+      }
+    }
 
     if (url.pathname === "/access") {
       if (!exists) return json({ error: "not found" }, 404);
@@ -928,18 +1003,7 @@ export class Docs extends DurableObject<Env> {
       if (!this.head(id)) return json({ error: "not found" }, 404);
       if (req.method === "DELETE") {
         if (role !== "admin") return json({ error: "forbidden" }, 403);
-        const room = this.rooms.get(id);
-        if (room) {
-          for (const ws of room.conns.keys()) this.close(room, ws);
-          room.doc.destroy();
-          this.rooms.delete(id);
-        }
-        this.ctx.storage.transactionSync(() => {
-          for (const t of [yupdates, edits, yclients, checkpoints, invites, alarms]) this.db.delete(t).where(eq(t.doc, id)).run();
-          this.db.delete(docs).where(eq(docs.id, id)).run();
-        });
-        await this.ctx.storage.delete(`agents:${id}`);
-        await this.scheduleNext();
+        await this.wipe(id);
         return json({ ok: true });
       }
       return json(this.snapshot(id));
