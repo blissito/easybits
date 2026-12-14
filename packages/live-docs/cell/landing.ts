@@ -878,8 +878,8 @@ export function upgradeCard(plan: Plan): string {
   <ul class="up-list"><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Pagas por tu equipo y lo invitas desde aquí</li><li>Tus clientes e invitados entran gratis</li><li>Cancelas cuando quieras</li></ul>
   <p class="up-muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${plan.status === "canceled" ? " Tu plan Pro anterior está cancelado." : ""}</p>
   <form method="post" action="/billing/checkout" class="up-form">
-    <div class="up-qty"><label>¿Cuántas personas? <input type="number" name="seats" min="1" max="${MAX_SEATS}" value="1"></label><span class="up-total">$${PRICE_MXN} MXN al mes</span></div>
-    <button class="up-cta">Pasar a Pro</button>
+    <div class="up-qty"><label>¿Cuántas personas? <input type="number" name="seats" min="1" max="${MAX_SEATS}" value="1"></label></div>
+    <button class="up-cta">Pasar a Pro · $${PRICE_MXN} MXN al mes</button>
   </form></div>`;
 }
 /** Estilos y comportamiento de la tarjeta (total en vivo y spinner al pagar). */
@@ -891,7 +891,7 @@ export const UPGRADE_ASSETS = `<style>
   .up-list li { padding-left:1.6em; position:relative; } .up-list li:before { content:""; position:absolute; left:.2em; top:.45em; width:.75em; height:.4em; border-left:2px solid #e2951b; border-bottom:2px solid #e2951b; transform:rotate(-45deg); }
   .up-muted { color:#857d72; font-size:13.5px; margin:0 0 .6em; }
   .up-form { margin:0; } .up-qty { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:.4em 0; } .up-qty label { font-weight:500; display:flex; align-items:center; gap:10px; }
-  .up-qty input { font:15px Geist, sans-serif; border:1px solid #eae6df; border-radius:999px; padding:.6em 1em; width:5em; text-align:center; } .up-total { color:#4a443c; font-size:14px; }
+  .up-qty input { font:15px Geist, sans-serif; border:1px solid #eae6df; border-radius:999px; padding:.6em 1em; width:5em; text-align:center; } .up-cta { font-variant-numeric:tabular-nums; }
   .up-cta { width:100%; border:0; cursor:pointer; font:600 15px Geist, sans-serif; background:#16130f; color:#fff; border-radius:999px; padding:.85em 1.25em; margin-top:.6em; transition:transform .12s, background .15s, opacity .15s; }
   .up-cta:hover { background:#2b2620; } .up-cta:active { transform:scale(.98); } .up-cta.busy { opacity:.75; cursor:progress; }
   .up-cta .spin { display:inline-block; width:14px; height:14px; margin-right:8px; vertical-align:-2px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:upspin .7s linear infinite; }
@@ -899,12 +899,13 @@ export const UPGRADE_ASSETS = `<style>
 </style>
 <script>
 document.querySelectorAll(".up-form").forEach(function (f) {
-  var i = f.querySelector("input"), t = f.querySelector(".up-total");
-  i.oninput = function () { var n = Math.max(1, Math.min(${MAX_SEATS}, parseInt(i.value) || 1)); t.textContent = "$" + (n * ${PRICE_MXN}).toLocaleString("es-MX") + " MXN al mes" + (n > 1 ? " · tú y " + (n - 1) + (n === 2 ? " persona" : " personas") : ""); };
+  // El total va dentro del botón (como Stripe/Linear): nada salta al cambiar el número.
+  var i = f.querySelector("input"), b = f.querySelector("button");
+  i.oninput = function () { var n = Math.max(1, Math.min(${MAX_SEATS}, parseInt(i.value) || 1)); b.textContent = "Pasar a Pro · $" + (n * ${PRICE_MXN}).toLocaleString("es-MX") + " MXN al mes"; };
   f.addEventListener("submit", function () { var b = f.querySelector("button"); setTimeout(function () { b.disabled = true; }, 0); b.classList.add("busy"); b.innerHTML = '<i class="spin"></i>Abriendo el pago…'; });
 });
 // Al volver con «atrás» desde Stripe, el botón no se queda girando.
-addEventListener("pageshow", function (e) { if (e.persisted) document.querySelectorAll(".up-cta").forEach(function (b) { b.disabled = false; b.classList.remove("busy"); b.textContent = "Pasar a Pro"; }); });
+addEventListener("pageshow", function (e) { if (e.persisted) document.querySelectorAll(".up-cta").forEach(function (b) { b.disabled = false; b.classList.remove("busy"); var i = b.form && b.form.querySelector("input"); b.textContent = "Pasar a Pro · $" + ((parseInt(i && i.value) || 1) * ${PRICE_MXN}).toLocaleString("es-MX") + " MXN al mes"; }); });
 </script>`;
 
 export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit: boolean, extra: { members?: { email: string }[]; notice?: string } = {}): string {
