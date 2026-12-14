@@ -301,7 +301,7 @@ const app = {
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
       const own = await planOf(env, s.u);
       const members = isPro(own) ? await teamOf(env, s.u) : [];
-      return html(planHtml(s, await effectivePlan(env, s.u), url.searchParams.has("limite"), { members, notice: url.searchParams.get("m") || "" }));
+      return html(planHtml(s, await effectivePlan(env, s.u), url.searchParams.has("limite"), { members, notice: url.searchParams.get("m") || "", embed: url.searchParams.has("embed") }));
     }
     // Equipo: el dueño invita por correo a quien le paga Pro, lo quita, o cambia cuántos lugares paga.
     if ((p === "/team/invite" || p === "/team/remove" || p === "/billing/seats") && req.method === "POST") {

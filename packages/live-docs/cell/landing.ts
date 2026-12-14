@@ -516,6 +516,18 @@ export function docsHtml(
   .slot .plate path { fill:#e6ddcd; } .slot .card:hover .plate path { fill:#e2951b; }
   .slot .flap { background:rgba(236,226,208,.55); } .slot .card:hover .flap { background:rgba(245,166,35,.16); }
   .slot .ttl, .slot .when { color:var(--muted); } .slot .card:hover .ttl { color:var(--ink); }
+  /* Modal «Pasar a Pro» (dialog nativo: foco atrapado, Esc cierra); en celular sube como hoja desde abajo. */
+  .head { flex-wrap:wrap; } .head-r { flex-wrap:wrap; }
+  dialog.pro { border:0; padding:0; border-radius:20px; width:min(460px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); background:#fff; box-shadow:0 24px 60px rgba(22,19,15,.22); overflow:auto; }
+  dialog.pro::backdrop { background:rgba(22,19,15,.35); backdrop-filter:blur(2px); }
+  dialog.pro iframe { display:block; width:100%; height:560px; border:0; }
+  dialog.pro .close { position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:50%; border:0; background:#f1efe9; color:var(--soft); font:20px/1 Geist, sans-serif; cursor:pointer; z-index:1; }
+  dialog.pro .close:hover { background:#e7e3da; color:var(--ink); }
+  dialog.pro[open] { animation:pop .22s cubic-bezier(.16,1,.3,1); } @keyframes pop { from { opacity:0; transform:translateY(12px) scale(.98); } }
+  @media (max-width:640px) {
+    dialog.pro { width:100vw; max-width:100vw; margin:auto 0 0; border-radius:20px 20px 0 0; max-height:92dvh; padding-bottom:env(safe-area-inset-bottom); }
+    dialog.pro[open] { animation:up .28s cubic-bezier(.16,1,.3,1); } @keyframes up { from { transform:translateY(100%); } }
+  }
   h2.sh { font-size:19px; letter-spacing:-.015em; margin:40px 0 14px; }
   .inside { position:absolute; left:14%; right:14%; top:22%; height:50%; border-radius:6px; background:#fff; border:1px solid #eadfcf;
     padding:9% 10%; display:flex; flex-direction:column; gap:12%; opacity:0; transform:translateY(30%);
@@ -546,12 +558,29 @@ export function docsHtml(
   if (lang !== "es") { document.documentElement.lang = "en"; [].forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = T.en[el.getAttribute("data-t")]; }); }
 })();
 </script>
+<dialog class="pro" id="proDlg" aria-label="Pasar a Pro"><button class="close" type="button" aria-label="Cerrar" onclick="this.closest('dialog').close()">×</button><iframe title="Pasar a Pro" data-src="/plan?embed=1"></iframe></dialog>
+<script>
+// «Pasar a Pro» abre el modal en vez de cambiar de página (sin JS, la liga sigue llevando a /plan).
+(function () {
+  var d = document.getElementById("proDlg"), f = d.querySelector("iframe");
+  document.querySelectorAll('a[href="/plan"]').forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || !d.showModal) return;
+      e.preventDefault();
+      if (!f.src) f.src = f.dataset.src;
+      d.showModal();
+    });
+  });
+  d.addEventListener("click", function (e) { if (e.target === d) d.close(); }); // clic fuera = cerrar
+  addEventListener("message", function (e) { if (e.origin === location.origin && e.data && e.data.ffPlanHeight) f.style.height = e.data.ffPlanHeight + "px"; });
+})();
+</script>
 </body>
 </html>`;
 }
 
 /** Página del plan: gratis (cuántos documentos quedan) o Pro, con su botón para pagar o administrar el pago. */
-export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit: boolean, extra: { members?: { email: string }[]; notice?: string } = {}): string {
+export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit: boolean, extra: { members?: { email: string }[]; notice?: string; embed?: boolean } = {}): string {
   const pro = isPro(plan);
   const until = plan.periodEnd ? new Date(plan.periodEnd).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }) : "";
   const canceled = plan.status === "canceled";
@@ -654,6 +683,14 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
   <div class="box">${body}</div>
   <a class="back" href="/docs">← Mis documentos</a>
 </div>
+${extra.embed ? `<style>body{background:transparent}.wrap{padding:0}nav,.back{display:none}.box{border:0;box-shadow:none;max-width:none}</style>
+<script>
+// Dentro del modal de /docs: el pago y el portal abren en la pestaña (Stripe no se deja enmarcar) y la altura
+// se le avisa al modal.
+document.querySelectorAll("form").forEach(function (f) { f.target = "_top"; });
+function fit() { parent.postMessage({ ffPlanHeight: Math.ceil(document.querySelector(".wrap").getBoundingClientRect().height) }, location.origin); }
+addEventListener("load", fit); new ResizeObserver(fit).observe(document.body);
+</script>` : ""}
 <script>
 // Feedback al clic: el botón se apaga, gira un spinner y dice qué está pasando (Stripe tarda 1-2 s en abrir).
 document.querySelectorAll("form").forEach(function (f) {
