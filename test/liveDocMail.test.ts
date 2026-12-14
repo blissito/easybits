@@ -28,6 +28,9 @@ describe("correos de sistema de la célula", () => {
     expect(opened.html).not.toContain("<b>Carla</b>");
     expect(opened.html).toContain(`${O}/off`);
     expect(cellMailHtml({ kind: "finished", to: "d@x.com", url: `${O}/d/a`, title: "T", actor }).subject).toContain("terminó de escribir");
+    const acc = cellMailHtml({ kind: "accepted", to: "d@x.com", url: `${O}/d/a`, title: "Cotización Luna", actor, total: "$34,800.00 MXN" });
+    expect(acc.subject).toContain("aceptó tu cotización");
+    expect(acc.html).toContain("$34,800.00 MXN");
     const exp = cellMailHtml({ kind: "expiring", to: "d@x.com", url: `${O}/d/a`, title: "T", actor, expiresAt: "2026-12-17T12:00:00Z" });
     expect(exp.html).toContain("17 de diciembre");
     expect(exp.html).toContain("Reenviar la invitación");

@@ -5,7 +5,7 @@ import { verifyBody } from "../../../packages/live-docs/src/index";
 import { sendTransactional } from "../emails/sendTransactional";
 import { fancyMail, fancySender, h, para, safeReplyTo, strong, type Html } from "../emails/fancyMail";
 
-export const MAIL_KINDS = ["welcome", "opened", "finished", "expiring"] as const;
+export const MAIL_KINDS = ["welcome", "opened", "finished", "expiring", "accepted"] as const;
 export type MailKind = (typeof MAIL_KINDS)[number];
 
 export interface CellMail {
@@ -20,6 +20,8 @@ export interface CellMail {
   actor?: { name?: string; email?: string; avatar?: string; color?: string };
   /** `expiring`: cuándo vence (ISO). */
   expiresAt?: string;
+  /** `accepted`: total ya formateado por la célula («$34,800.00 MXN»). */
+  total?: string;
   /** Baja de un clic de ESTE tipo de aviso en ESTE documento. */
   offUrl?: string;
   art?: string;
@@ -84,6 +86,22 @@ export function cellMailHtml(m: CellMail): { subject: string; html: string } {
           foot: offLine("«terminó»"),
         }),
       };
+    case "accepted": {
+      const total = String(m.total || "").slice(0, 40) || undefined;
+      return {
+        subject: `${actor} aceptó tu cotización «${title.slice(0, 80)}»`,
+        html: fancyMail({
+          preheader: `${actor} aceptó${total ? ` por ${total}` : ""}. Quedó firmada con su nombre, fecha y huella.`,
+          art: m.art,
+          who: who(h`aceptó tu ${strong("cotización")}`),
+          note: total ? `Total aceptado: ${total}` : undefined,
+          title,
+          body: para("La cotización quedó cerrada con su nombre, correo, fecha y hora, y una huella del documento en el historial. Ya no se puede cambiar.", true),
+          cta: { label: "Ver la cotización", url: m.url },
+          foot: offLine("«aceptó»"),
+        }),
+      };
+    }
     case "expiring": {
       const until = day(m.expiresAt);
       return {
@@ -105,7 +123,7 @@ export function cellMailHtml(m: CellMail): { subject: string; html: string } {
 
 /** Tope por destinatario y tipo (la bienvenida: una al día). */
 const mailLog = new Map<string, number[]>();
-const PER_HOUR: Record<MailKind, number> = { welcome: 1, opened: 20, finished: 20, expiring: 20 };
+const PER_HOUR: Record<MailKind, number> = { welcome: 1, opened: 20, finished: 20, expiring: 20, accepted: 20 };
 
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
 
