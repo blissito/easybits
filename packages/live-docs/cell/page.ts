@@ -21,11 +21,14 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
      transforma en la hoja del editor (nombre compartido «doc»); el resto se hunde y desenfoca. Sin soporte
      (Firefox) se navega normal. */
   @view-transition { navigation: auto; }
-  ::view-transition-old(root) { animation: .32s cubic-bezier(.4,0,1,1) both vt-out; }
-  ::view-transition-new(root) { animation: .52s cubic-bezier(.2,.9,.3,1.04) .06s both vt-in; }
-  ::view-transition-group(doc) { animation-duration: .62s; animation-timing-function: cubic-bezier(.3,1.22,.45,1); }
-  ::view-transition-old(doc) { animation: .14s ease-out both vt-fade; }
-  ::view-transition-new(doc) { animation: .38s ease-out .08s both vt-show; }
+  /* La carpeta se vuelve una hoja blanca (esquinas y sombra) que crece sobre «Mis documentos»; cuando
+     llega, entra el resto de la página. */
+  ::view-transition-old(root) { animation: .55s cubic-bezier(.4,0,.6,1) both vt-out; }
+  ::view-transition-new(root) { animation: .42s cubic-bezier(.2,.9,.3,1) .38s both vt-in; }
+  ::view-transition-group(doc) { animation-duration: .7s; animation-timing-function: cubic-bezier(.3,1.18,.45,1); }
+  ::view-transition-old(doc) { animation: .12s ease-out both vt-fade; }
+  ::view-transition-new(doc) { animation: .7s cubic-bezier(.3,1,.4,1) both vt-sheet; }
+  @keyframes vt-sheet { 0% { opacity:0; border-radius:22px; box-shadow:0 30px 80px rgba(22,19,15,.22); } 18% { opacity:1; } 75% { border-radius:22px; box-shadow:0 30px 80px rgba(22,19,15,.18); } 100% { opacity:1; border-radius:0; box-shadow:0 0 0 rgba(22,19,15,0); } }
   @keyframes vt-out { to { opacity:0; transform:scale(.965); filter:blur(8px); } }
   @keyframes vt-in { from { opacity:0; transform:translateY(22px) scale(.985); } }
   @keyframes vt-fade { to { opacity:0; } }
@@ -64,7 +67,7 @@ export function pageHtml(docId: string, assetVersion: string, signedIn = false, 
   .ro { font-size:12px; font-weight:600; color:var(--muted); background:#eef0f3; border-radius:999px; padding:4px 10px; }
 
   main { margin:0 0 120px; }
-  .sheet { position:relative; min-height:70vh; }
+  .sheet { position:relative; min-height:70vh; background:#fff; }
   .wrap { max-width:1100px; margin:0 auto; padding:0 40px; }
   .sharebar { display:flex; align-items:center; gap:10px; background:#fbf7ec; border:1px solid #f1e6c6; border-radius:10px;
     padding:10px 14px; font-size:14px; margin-bottom:26px; }
@@ -352,7 +355,7 @@ if (localStorage.getItem("eb-doc-sharebar") === "off") document.documentElement.
     Promise.all(anims.map(function (a) { return a.finished; })).then(done, done);
   }
   addEventListener("pagereveal", function (e) {
-    if (e.viewTransition) e.viewTransition.ready.then(function () { cascade(260); }, function () { cascade(0); });
+    if (e.viewTransition) e.viewTransition.ready.then(function () { cascade(420); }, function () { cascade(0); });
     else cascade(0);
   });
   // Navegadores sin pagereveal (Safari < 18.2, Firefox): al cargar.
