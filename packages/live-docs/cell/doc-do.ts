@@ -889,6 +889,29 @@ export class Docs extends DurableObject<Env> {
       if (!b.key || !lim) return json({ error: "límite desconocido" }, 400);
       return json(hit(this.db, rate, `${b.name}:${b.key}`, lim[0], lim[1]));
     }
+    // Alertas (sólo en la instancia reloj ""): el worker reporta cada 5xx; con 10 en 5 min avisa a EasyBits,
+    // que manda un correo al admin. Como mucho un aviso por hora.
+    if (url.pathname === "/alert/hit" && req.method === "POST") {
+      const b = (await req.json().catch(() => ({}))) as { path?: string; status?: number; error?: string };
+      const W = 300_000, h = hit(this.db, rate, "alert:5xx", 1_000_000, W);
+      const count = 1_000_000 - h.left;
+      const win = Date.now() - (Date.now() % W);
+      const box = (await this.ctx.storage.get<{ win: number; samples: unknown[] }>("alert:samples")) ?? { win, samples: [] };
+      const samples = box.win === win ? box.samples : [];
+      if (samples.length < 10) samples.push({ path: String(b.path || "").slice(0, 120), status: Number(b.status) || 0, error: String(b.error || "").slice(0, 160) });
+      await this.ctx.storage.put("alert:samples", { win, samples });
+      const sent = (await this.ctx.storage.get<number>("alert:sent")) ?? 0;
+      if (count >= 10 && Date.now() - sent > 3_600_000 && this.env.CALLBACK_URL) {
+        await this.ctx.storage.put("alert:sent", Date.now());
+        const payload = JSON.stringify({ app: "FancyFiles", count, windowMin: 5, samples, at: Date.now() });
+        await fetch(new URL("/api/v2/live-docs/alert", this.env.CALLBACK_URL).href, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-eb-signature": await signBody(this.env.SECRET, payload) },
+          body: payload,
+        }).catch(() => null);
+      }
+      return json({ ok: true, count });
+    }
     if (url.pathname === "/owner") {
       const k = `owner:${id}`;
       if (req.method === "POST") {

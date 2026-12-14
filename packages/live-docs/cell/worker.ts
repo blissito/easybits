@@ -22,7 +22,7 @@ import { normalizeBlock, newId, type Block } from "../src/blocks";
 // El editor del navegador (TipTap + Yjs), empaquetado por build.mjs.
 import { CLIENT_JS, CLIENT_VERSION } from "virtual:client";
 import { Docs } from "./doc-do";
-import { docInstance, indexInstance, userInstance, userKey, type Namespace } from "./instances";
+import { clockInstance, docInstance, indexInstance, userInstance, userKey, type Namespace } from "./instances";
 import { tooMany, type Hit, type LimitName } from "./limits";
 import { pageHtml } from "./page";
 import { adminUsersHtml, docsHtml, landingHtml, planHtml } from "./landing";
@@ -791,4 +791,25 @@ const app = {
   },
 };
 
-export default app;
+/** Cada respuesta 5xx (o excepción) se reporta al reloj, que avisa al admin si se juntan muchas. */
+function reportError(env: Env, ctx: { waitUntil?(p: Promise<unknown>): void } | undefined, req: Request, status: number, error?: string) {
+  const path = new URL(req.url).pathname.replace(/\/d\/[\w-]+|\/api\/docs\/[\w-]+|\/mcp\/[\w.-]+/g, (m) => m.replace(/\/[\w.-]+$/, "/:id"));
+  const p = clockInstance(env)
+    .fetch(new Request(`${DO_ORIGIN}/alert/hit`, { method: "POST", body: JSON.stringify({ path, status, error }) }))
+    .catch(() => null);
+  if (ctx?.waitUntil) ctx.waitUntil(p);
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx?: { waitUntil?(p: Promise<unknown>): void }): Promise<Response> {
+    try {
+      const r = await app.fetch(req, env);
+      if (r.status >= 500) reportError(env, ctx, req, r.status);
+      return r;
+    } catch (e) {
+      console.log(JSON.stringify({ level: "error", where: "fetch", path: new URL(req.url).pathname, error: String(e) }));
+      reportError(env, ctx, req, 500, String(e));
+      return json({ error: "Algo falló de nuestro lado; intenta de nuevo" }, 500);
+    }
+  },
+};
