@@ -549,7 +549,7 @@ export function docsHtml(
     backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); box-shadow:inset 0 1px 0 rgba(255,255,255,.8); }
   dialog.pro .close:hover { background:rgba(255,255,255,.75); color:var(--ink); }
   dialog.pro .up-badge { background:rgba(255,255,255,.55); box-shadow:inset 0 0 0 1px rgba(255,255,255,.7); }
-  dialog.pro .up-qty input, dialog.pro .ask-in .no { background:rgba(255,255,255,.6); border-color:rgba(255,255,255,.8); }
+  dialog.pro .ask-in .no { background:rgba(255,255,255,.6); border-color:rgba(255,255,255,.8); }
   @keyframes pop { from { opacity:0; transform:translateY(14px) scale(.97); } }
   dialog.pro.closing { animation:popOut .2s ease-in both; } @keyframes popOut { to { opacity:0; transform:translateY(10px) scale(.98); } }
   dialog.pro > .up { padding:32px; }
@@ -881,7 +881,8 @@ export function upgradeCard(plan: Plan): string {
   <ul class="up-list"><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Pagas por tu equipo y lo invitas desde aquí</li><li>Tus clientes e invitados entran gratis</li><li>Cancelas cuando quieras</li></ul>
   <p class="up-muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${plan.status === "canceled" ? " Tu plan Pro anterior está cancelado." : ""}</p>
   <form method="post" action="/billing/checkout" class="up-form">
-    <div class="up-qty"><label>¿Cuántas personas? <input type="number" name="seats" min="1" max="${MAX_SEATS}" value="1"></label></div>
+    <div class="up-qty"><label for="upSeats${cur}">¿Cuántas personas?</label>
+      <div class="up-step" role="group" aria-label="Personas"><button type="button" class="dec" aria-label="Una persona menos" disabled>−</button><input id="upSeats${cur}" name="seats" type="text" inputmode="numeric" pattern="[0-9]*" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_SEATS}" aria-valuenow="1" value="1" autocomplete="off"><button type="button" class="inc" aria-label="Una persona más">+</button></div></div>
     <input type="hidden" name="currency" value="${cur}">
     <button class="up-cta">Pasar a Pro · $${price} ${code} al mes</button>
   </form></div>`;
@@ -902,7 +903,15 @@ export const UPGRADE_ASSETS = `<style>
   .up-list li { padding-left:1.6em; position:relative; } .up-list li:before { content:""; position:absolute; left:.2em; top:.45em; width:.75em; height:.4em; border-left:2px solid #e2951b; border-bottom:2px solid #e2951b; transform:rotate(-45deg); }
   .up-muted { color:#857d72; font-size:13.5px; margin:0 0 .6em; }
   .up-form { margin:0; } .up-qty { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:.4em 0; } .up-qty label { font-weight:500; display:flex; align-items:center; gap:10px; }
-  .up-qty input { font:15px Geist, sans-serif; border:1px solid #eae6df; border-radius:999px; padding:.6em 1em; width:5em; text-align:center; } .up-cta { font-variant-numeric:tabular-nums; }
+  .up-qty > label { font-weight:500; }
+  /* Stepper (patrón NumberField de React Aria / Apple): − número +, el número rueda al cambiar */
+  .up-step { display:inline-flex; align-items:center; gap:2px; padding:3px; border-radius:999px; background:rgba(22,19,15,.06); box-shadow:inset 0 1px 2px rgba(22,19,15,.08); }
+  .up-step button { width:34px; height:34px; border:0; border-radius:50%; background:#fff; color:#16130f; font:500 19px/1 Geist, sans-serif; cursor:pointer; box-shadow:0 1px 3px rgba(22,19,15,.14), inset 0 1px 0 rgba(255,255,255,.9); transition:transform .18s cubic-bezier(.34,1.56,.64,1), opacity .2s; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+  .up-step button:hover:not(:disabled) { transform:scale(1.06); } .up-step button:active:not(:disabled) { transform:scale(.88); }
+  .up-step button:focus { outline:none; } .up-step button:focus-visible { box-shadow:0 0 0 3px rgba(226,149,27,.45); }
+  .up-step button:disabled { opacity:.35; cursor:default; box-shadow:none; }
+  .up-step input { width:2.6em; border:0; background:none; text-align:center; font:600 17px Geist, sans-serif; font-variant-numeric:tabular-nums; color:#16130f; padding:0; outline:none; }
+  .up-step:focus-within { box-shadow:inset 0 1px 2px rgba(22,19,15,.08), 0 0 0 3px rgba(226,149,27,.3); } .up-cta { font-variant-numeric:tabular-nums; }
   .up-cta { width:100%; border:0; cursor:pointer; font:600 15px Geist, sans-serif; background:#16130f; color:#fff; border-radius:999px; padding:.85em 1.25em; margin-top:.6em; transition:transform .12s, background .15s, opacity .15s; }
   .up-cta:hover { background:#2b2620; } .up-cta:active { transform:scale(.98); } .up-cta.busy { opacity:.75; cursor:progress; }
   .up-cta .spin { display:inline-block; width:14px; height:14px; margin-right:8px; vertical-align:-2px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:upspin .7s linear infinite; }
@@ -915,7 +924,45 @@ document.querySelectorAll(".up-form").forEach(function (f) {
   var P = { mxn: ${PRICE_MXN}, usd: ${PRICE_USD} };
   var label = function () { var n = Math.max(1, Math.min(${MAX_SEATS}, parseInt(i.value) || 1)); return "Pasar a Pro · $" + (n * P[cur.value]).toLocaleString("es-MX") + " " + cur.value.toUpperCase() + " al mes"; };
   f.ffLabel = label;
-  i.oninput = function () { b.textContent = label(); };
+  // Stepper: botones (con repetición al dejar presionado), flechas del teclado y escritura a mano.
+  var dec = f.querySelector(".up-step .dec"), inc = f.querySelector(".up-step .inc"), MAX = ${MAX_SEATS};
+  var clamp = function (n) { return Math.max(1, Math.min(MAX, n || 1)); };
+  var tick = function (up) { try { if (localStorage.getItem("ff-sound") === "off") return; var ac = window.__upAc || (window.__upAc = new (window.AudioContext || window.webkitAudioContext)()), t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(up ? 880 : 660, t); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.03, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + .06); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .08); } catch (e) {} };
+  var set = function (n, roll) {
+    n = clamp(n); var prev = clamp(parseInt(i.dataset.v) || 1);
+    i.value = n; i.dataset.v = n; i.setAttribute("aria-valuenow", n);
+    dec.disabled = n <= 1; inc.disabled = n >= MAX;
+    b.textContent = label();
+    if (roll && n !== prev) {
+      tick(n > prev);
+      if (i.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        var d = n > prev ? 1 : -1;
+        i.animate([{ transform: "translateY(" + 10 * d + "px)", opacity: 0, filter: "blur(2px)" }, { transform: "translateY(" + -2 * d + "px)", opacity: 1, filter: "blur(0)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.34,1.56,.64,1)" });
+        b.animate([{ transform: "scale(1)" }, { transform: "scale(1.015)" }, { transform: "scale(1)" }], { duration: 260 });
+      }
+    }
+  };
+  [[dec, -1], [inc, 1]].forEach(function (p) {
+    var btn = p[0], step = p[1], t1, t2;
+    var stop = function () { clearTimeout(t1); clearInterval(t2); };
+    btn.addEventListener("pointerdown", function (e) {
+      if (btn.disabled) return; e.preventDefault();
+      set((parseInt(i.value) || 1) + step, true);
+      t1 = setTimeout(function () { t2 = setInterval(function () { if (btn.disabled) return stop(); set((parseInt(i.value) || 1) + step, true); }, 90); }, 420);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { btn.addEventListener(ev, stop); });
+    btn.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); set((parseInt(i.value) || 1) + step, true); } });
+  });
+  i.addEventListener("keydown", function (e) {
+    var n = parseInt(i.value) || 1;
+    if (e.key === "ArrowUp") { e.preventDefault(); set(n + 1, true); } else if (e.key === "ArrowDown") { e.preventDefault(); set(n - 1, true); }
+    else if (e.key === "PageUp") { e.preventDefault(); set(n + 10, true); } else if (e.key === "PageDown") { e.preventDefault(); set(n - 10, true); }
+  });
+  i.addEventListener("input", function () { i.value = i.value.replace(/\D/g, "").slice(0, 2); if (i.value) { var n = clamp(parseInt(i.value)); i.dataset.v = n; dec.disabled = n <= 1; inc.disabled = n >= MAX; b.textContent = label(); } });
+  i.addEventListener("blur", function () { set(parseInt(i.value), false); });
+  i.addEventListener("focus", function () { i.select(); });
+  set(1, false);
   // Switch de moneda: la píldora se desliza (CSS) y el precio cambia con un salto suave + clic sutil.
   card.querySelectorAll(".up-sw button").forEach(function (sb) {
     sb.addEventListener("click", function () {
@@ -932,7 +979,7 @@ document.querySelectorAll(".up-form").forEach(function (f) {
         o.frequency.setValueAtTime(c === "usd" ? 1047 : 784, t); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.05, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .12); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .15); } } catch (e) {}
     });
   });
-  f.addEventListener("submit", function () { var b = f.querySelector("button"); setTimeout(function () { b.disabled = true; }, 0); b.classList.add("busy"); b.innerHTML = '<i class="spin"></i>Abriendo el pago…'; });
+  f.addEventListener("submit", function () { var b = f.querySelector(".up-cta"); setTimeout(function () { b.disabled = true; }, 0); b.classList.add("busy"); b.innerHTML = '<i class="spin"></i>Abriendo el pago…'; });
 });
 // Al volver con «atrás» desde Stripe, el botón no se queda girando.
 addEventListener("pageshow", function (e) { if (e.persisted) document.querySelectorAll(".up-cta").forEach(function (b) { b.disabled = false; b.classList.remove("busy"); if (b.form && b.form.ffLabel) b.textContent = b.form.ffLabel(); }); });
@@ -1036,7 +1083,7 @@ ${UPGRADE_ASSETS}
 // Feedback al clic: el botón se apaga, gira un spinner y dice qué está pasando (Stripe tarda 1-2 s en abrir).
 document.querySelectorAll("form").forEach(function (f) {
   f.addEventListener("submit", function () {
-    var b = f.querySelector("button");
+    var b = f.querySelector("button:not([type=button])");
     if (!b || b.disabled) return;
     var a = f.getAttribute("action") || "";
     var msg = a === "/billing/checkout" ? "Abriendo el pago…" : a === "/billing/portal" ? "Abriendo Stripe…" : a === "/team/invite" ? "Invitando…" : a === "/billing/seats" ? "Cambiando…" : "";
