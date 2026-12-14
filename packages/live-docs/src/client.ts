@@ -118,12 +118,18 @@ export function createLiveDocsClient(opts: LiveDocsClientOptions) {
   }
 
   return {
-    async create(input: { id?: string; title?: string; markdown?: string; blocks?: BlockInput[]; author?: string; access?: Access }): Promise<LiveDocSnapshot> {
+    /** `owner` = correo de la cuenta dueña: en FancyFiles ve «Personas» (quién entró) y su plan quita la marca. */
+    async create(input: { id?: string; title?: string; markdown?: string; blocks?: BlockInput[]; author?: string; access?: Access; owner?: string }): Promise<LiveDocSnapshot> {
       return call("/api/docs", {
         method: "POST",
         author: input.author,
-        body: JSON.stringify({ id: input.id ?? newDocId(), title: input.title || "Sin título", markdown: input.markdown ?? "", ...(input.blocks ? { blocks: input.blocks } : {}), ...(input.access ? { access: input.access } : {}) }),
+        body: JSON.stringify({ id: input.id ?? newDocId(), title: input.title || "Sin título", markdown: input.markdown ?? "", ...(input.blocks ? { blocks: input.blocks } : {}), ...(input.access ? { access: input.access } : {}), ...(input.owner ? { owner: input.owner } : {}) }),
       });
+    },
+
+    /** Anota al dueño de un documento que aún no tiene (documentos de antes); no cambia uno existente. */
+    async claimOwner(docId: string, email: string): Promise<{ ok: boolean }> {
+      return call(`/api/docs/${encodeURIComponent(docId)}/owner`, { method: "POST", body: JSON.stringify({ email }) });
     },
 
     get(docId: string): Promise<LiveDocSnapshot> {

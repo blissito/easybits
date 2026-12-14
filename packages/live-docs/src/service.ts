@@ -87,7 +87,7 @@ export function createLiveDocsService(a: LiveDocsAdapter) {
       await a.assertCanCreate?.();
       const title = String(input.title || "Sin título").trim().slice(0, 200) || "Sin título";
       const access: Access = isAccess(input.access) ? input.access : "edit";
-      const snap = await a.client.create({ title, markdown: input.markdown ?? "", author: a.author(), access });
+      const snap = await a.client.create({ title, markdown: input.markdown ?? "", author: a.author(), access, owner: a.ownerEmail?.() });
       const rec = await a.save({ docId: snap.id, title });
       const share = access === "invited" ? null : await a.client.shareLink(snap.id, { role: access });
       return { ...pub(rec), rev: snap.rev, blocks: snap.blocks, access, share };
@@ -141,6 +141,8 @@ export function createLiveDocsService(a: LiveDocsAdapter) {
       const d = await owned(ref);
       const email = a.ownerEmail?.();
       if (!email) throw new Error("Sin correo de la cuenta: comparte con `share` para obtener una liga");
+      // Documentos de antes de mandar `owner` al crear: se anota ahora (si ya tiene dueño, no cambia).
+      await a.client.claimOwner(d.docId, email).catch(() => null);
       return { ...pub(d), ...(await a.client.shareLink(d.docId, { email, name: a.author(), role: "edit" })) };
     },
 
