@@ -195,8 +195,8 @@ export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
     const thread = /^th_[\w-]{4,40}$/.test(String(x.comment.thread || "")) ? `#${x.comment.thread}` : "";
     return fancyMail({
       preheader: `${i.from}: ${cutWords(x.comment.body, 90)}`,
-      art: x.art || `${origin}/og/${ROLE_ART[role]}.jpg`,
-      who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: h`te mencionó en un comentario` },
+      art: x.art || `${origin}/og/mail-${ROLE_ART[role]}.jpg`,
+      who: { name: i.from, verb: h`te mencionó en un comentario`, noAvatar: true }, // su foto va una vez: en el comentario
       note: ROLE_NOTE[role],
       title: i.title,
       body: h`${saidBlock(i.from, cutWords(x.comment.body, 280), x, origin, x.comment.quote)}${small(`Es un documento en vivo: ${ROLE_OWN[role]}`)}`,
@@ -208,8 +208,8 @@ export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
   if (message)
     return fancyMail({
       preheader: `${i.from}: ${cutWords(message, 90)}`,
-      art: x.art || `${origin}/og/${ROLE_ART[role]}.jpg`,
-      who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: ROLE_VERB[role]() },
+      art: x.art || `${origin}/og/mail-${ROLE_ART[role]}.jpg`,
+      who: { name: i.from, verb: ROLE_VERB[role](), noAvatar: true },
       note: ROLE_NOTE[role],
       title: i.title,
       body: h`${saidBlock(i.from, message, x, origin)}${small(`Es un documento en vivo: ${ROLE_OWN[role]}`)}`,
@@ -218,7 +218,7 @@ export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
     });
   return fancyMail({
     preheader: `${i.from} te invitó a «${i.title}»`,
-    art: x.art || `${origin}/og/${ROLE_ART[role]}.jpg`,
+    art: x.art || `${origin}/og/mail-${ROLE_ART[role]}.jpg`,
     who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: ROLE_VERB[role]() },
     note: ROLE_NOTE[role],
     title: i.title,

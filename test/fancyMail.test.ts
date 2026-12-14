@@ -47,7 +47,7 @@ describe("plantilla de marca de FancyFiles", () => {
     const v = inviteHtml(invite({ role: "view" }));
     expect(v).toContain("te compartió");
     expect(v).toContain(">Puedes ver<");
-    expect(v).toContain(`${O}/og/doc-view.jpg`);
+    expect(v).toContain(`${O}/og/mail-doc-view.jpg`);
   });
 
   it("avatar: foto si hay una URL de la app", () => {
@@ -88,7 +88,7 @@ describe("plantilla de marca de FancyFiles", () => {
   });
 
   it("la invitación sin portada usa la general del documento", () => {
-    expect(inviteHtml(invite())).toContain(`${O}/og/doc.jpg`);
+    expect(inviteHtml(invite())).toContain(`${O}/og/mail-doc.jpg`);
     expect(inviteHtml(invite(), { art: `${O}/og/tpl-cotizacion.jpg` })).toContain(`${O}/og/tpl-cotizacion.jpg`);
   });
 });
@@ -137,6 +137,12 @@ describe("remitente de FancyFiles", () => {
       expect(html).toContain(`${O}/d/abc123?t=tok#th_abc123xyz`);
       expect(html).toContain("Responder");
       expect(html).not.toContain("<b>por favor</b>");
+    });
+    it("foto una sola vez (en el comentario), nunca iniciales si hay foto, y portada sin texto", () => {
+      const html = inviteHtml(invite({ role: "comment", from: "Héctor BlisS" }), { who: { avatar: `${O}/u/${"a".repeat(32)}.jpg` }, comment: { body: "hola", thread: "th_abc123xyz" } });
+      expect(html.split(`${O}/u/${"a".repeat(32)}.jpg`).length - 1).toBe(1);
+      expect(html).not.toContain(">HB<");
+      expect(html).toContain(`${O}/og/mail-doc-comment.jpg`);
     });
     it("un hilo con forma rara no se pega a la liga", () => {
       const html = inviteHtml(invite(), { comment: { body: "hola", thread: '"><script>' } });

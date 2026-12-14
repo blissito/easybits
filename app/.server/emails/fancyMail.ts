@@ -64,7 +64,7 @@ export interface FancyMail {
   /** Ilustración arriba de la tarjeta (`/og/tpl-<slug>.jpg` o `/og/doc.jpg`). */
   art?: string;
   /** Quién manda (foto o iniciales) y qué hizo, en frase natural: «te invitó a <b>llenar</b>». */
-  who?: MailWho & { verb: string | Html };
+  who?: MailWho & { verb: string | Html; /** Sin avatar en el renglón (cuando el cuerpo ya lo muestra). */ noAvatar?: boolean };
   /** Línea chica bajo esa frase (el permiso, como Google Docs): «Puedes editar». */
   note?: string;
   title: string;
@@ -82,7 +82,7 @@ export function fancyMail(m: FancyMail): string {
   const who = m.who
     ? h`<tr><td style="padding:26px 28px 8px">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-            <td style="vertical-align:middle;padding-right:10px">${avatarHtml(m.who, origin)}</td>
+            ${m.who.noAvatar ? null : h`<td style="vertical-align:middle;padding-right:10px">${avatarHtml(m.who, origin)}</td>`}
             <td style="vertical-align:middle;font-size:14px;color:${TEXT};line-height:1.35"><b style="color:${INK}">${m.who.name}</b> ${m.who.verb}${note}</td>
           </tr></table>
         </td></tr>`
