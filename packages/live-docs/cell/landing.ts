@@ -1,5 +1,5 @@
 import { MARK } from "./brand";
-import { FREE_DOCS, isPro, MAX_SEATS, PRICE_MXN, seatsOf, type Plan } from "./billing";
+import { FREE_DOCS, isPro, MAX_SEATS, PRICE_MXN, PRICE_USD, seatsOf, type Plan } from "./billing";
 // Portada de FancyFiles (fancyfiles.app/). Una sola pantalla: nada se desplaza, todo escala con la
 // unidad --u (el menor entre ancho y alto del viewport). La maqueta es HTML + CSS + un guion corto de
 // JS: tres autores (uno es un agente) llenan un contrato a la vez y cada letra queda de su color.
@@ -873,20 +873,31 @@ document.querySelectorAll(".slot").forEach(wireSlot);
  * Estilos con prefijo `up-` para no chocar con los de cada página.
  */
 export function upgradeCard(plan: Plan): string {
-  return `<div class="up"><span class="up-badge">Tu plan hoy: Gratis</span><h1 class="up-h">Pásate a FancyFiles Pro</h1>
-  <p class="up-big"><b>$${PRICE_MXN} MXN</b> por persona al mes</p>
+  const cur = plan.currency === "usd" ? "usd" : "mxn";
+  const price = cur === "usd" ? PRICE_USD : PRICE_MXN, code = cur.toUpperCase();
+  return `<div class="up" data-cur="${cur}"><span class="up-badge">Tu plan hoy: Gratis</span><h1 class="up-h">Pásate a FancyFiles Pro</h1>
+  <div class="up-price"><p class="up-big"><b>$<span class="up-n">${price}</span> <span class="up-c">${code}</span></b> por persona al mes</p>
+  <div class="up-sw" role="radiogroup" aria-label="Moneda"><i></i><button type="button" role="radio" data-c="mxn" aria-checked="${cur === "mxn"}">MXN</button><button type="button" role="radio" data-c="usd" aria-checked="${cur === "usd"}">USD</button></div></div>
   <ul class="up-list"><li>Documentos sin límite</li><li>Exportas a PDF y Word sin marca de agua</li><li>Pagas por tu equipo y lo invitas desde aquí</li><li>Tus clientes e invitados entran gratis</li><li>Cancelas cuando quieras</li></ul>
   <p class="up-muted">Llevas ${plan.docs} de ${FREE_DOCS} documentos gratis.${plan.status === "canceled" ? " Tu plan Pro anterior está cancelado." : ""}</p>
   <form method="post" action="/billing/checkout" class="up-form">
     <div class="up-qty"><label>¿Cuántas personas? <input type="number" name="seats" min="1" max="${MAX_SEATS}" value="1"></label></div>
-    <button class="up-cta">Pasar a Pro · $${PRICE_MXN} MXN al mes</button>
+    <input type="hidden" name="currency" value="${cur}">
+    <button class="up-cta">Pasar a Pro · $${price} ${code} al mes</button>
   </form></div>`;
 }
 /** Estilos y comportamiento de la tarjeta (total en vivo y spinner al pagar). */
 export const UPGRADE_ASSETS = `<style>
   .up h1.up-h { font-size:26px; letter-spacing:-.02em; margin:.4em 0 .2em; }
   .up-badge { display:inline-block; font-size:12px; font-weight:600; border-radius:999px; padding:.25em .75em; background:#f1efe9; color:#4a443c; }
-  .up-big { font-size:17px; margin:.2em 0 1em; color:#4a443c; } .up-big b { font-size:34px; color:#16130f; letter-spacing:-.02em; }
+  .up-price { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; margin:.2em 0 1em; }
+  .up-big { font-size:17px; margin:0; color:#4a443c; } .up-big b { display:inline-block; font-variant-numeric:tabular-nums; font-size:34px; color:#16130f; letter-spacing:-.02em; }
+  /* Switch de moneda (segmentado tipo iOS: la píldora se desliza con resorte) */
+  .up-sw { position:relative; display:inline-grid; grid-template-columns:1fr 1fr; padding:3px; border-radius:999px; background:rgba(22,19,15,.07); box-shadow:inset 0 1px 2px rgba(22,19,15,.08); }
+  .up-sw i { position:absolute; top:3px; bottom:3px; left:3px; width:calc(50% - 3px); border-radius:999px; background:#fff; box-shadow:0 1px 3px rgba(22,19,15,.16), inset 0 1px 0 rgba(255,255,255,.9); transition:transform .45s cubic-bezier(.34,1.56,.64,1); }
+  .up[data-cur="usd"] .up-sw i { transform:translateX(100%); }
+  .up-sw button { position:relative; border:0; background:none; cursor:pointer; font:600 12.5px Geist, sans-serif; letter-spacing:.03em; padding:.45em 1em; color:#857d72; transition:color .2s; }
+  .up-sw button[aria-checked="true"] { color:#16130f; }
   .up-list { padding:0; margin:0 0 1.2em; list-style:none; display:grid; gap:.45em; }
   .up-list li { padding-left:1.6em; position:relative; } .up-list li:before { content:""; position:absolute; left:.2em; top:.45em; width:.75em; height:.4em; border-left:2px solid #e2951b; border-bottom:2px solid #e2951b; transform:rotate(-45deg); }
   .up-muted { color:#857d72; font-size:13.5px; margin:0 0 .6em; }
@@ -900,12 +911,31 @@ export const UPGRADE_ASSETS = `<style>
 <script>
 document.querySelectorAll(".up-form").forEach(function (f) {
   // El total va dentro del botón (como Stripe/Linear): nada salta al cambiar el número.
-  var i = f.querySelector("input"), b = f.querySelector("button");
-  i.oninput = function () { var n = Math.max(1, Math.min(${MAX_SEATS}, parseInt(i.value) || 1)); b.textContent = "Pasar a Pro · $" + (n * ${PRICE_MXN}).toLocaleString("es-MX") + " MXN al mes"; };
+  var card = f.closest(".up"), i = f.querySelector("input[name=seats]"), b = f.querySelector(".up-cta"), cur = f.querySelector("input[name=currency]");
+  var P = { mxn: ${PRICE_MXN}, usd: ${PRICE_USD} };
+  var label = function () { var n = Math.max(1, Math.min(${MAX_SEATS}, parseInt(i.value) || 1)); return "Pasar a Pro · $" + (n * P[cur.value]).toLocaleString("es-MX") + " " + cur.value.toUpperCase() + " al mes"; };
+  f.ffLabel = label;
+  i.oninput = function () { b.textContent = label(); };
+  // Switch de moneda: la píldora se desliza (CSS) y el precio cambia con un salto suave + clic sutil.
+  card.querySelectorAll(".up-sw button").forEach(function (sb) {
+    sb.addEventListener("click", function () {
+      var c = sb.dataset.c; if (cur.value === c) return;
+      cur.value = c; card.dataset.cur = c;
+      card.querySelectorAll(".up-sw button").forEach(function (x) { x.setAttribute("aria-checked", String(x === sb)); });
+      var big = card.querySelector(".up-big b");
+      card.querySelector(".up-n").textContent = P[c]; card.querySelector(".up-c").textContent = c.toUpperCase();
+      b.textContent = label();
+      if (big.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        big.animate([{ transform: "translateY(8px) scale(.94)", opacity: .2 }, { transform: "translateY(-2px) scale(1.03)", opacity: 1 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.34,1.56,.64,1)" });
+      }
+      try { if (localStorage.getItem("ff-sound") !== "off") { var ac = window.__upAc || (window.__upAc = new (window.AudioContext || window.webkitAudioContext)()), t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.setValueAtTime(c === "usd" ? 1047 : 784, t); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.05, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .12); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .15); } } catch (e) {}
+    });
+  });
   f.addEventListener("submit", function () { var b = f.querySelector("button"); setTimeout(function () { b.disabled = true; }, 0); b.classList.add("busy"); b.innerHTML = '<i class="spin"></i>Abriendo el pago…'; });
 });
 // Al volver con «atrás» desde Stripe, el botón no se queda girando.
-addEventListener("pageshow", function (e) { if (e.persisted) document.querySelectorAll(".up-cta").forEach(function (b) { b.disabled = false; b.classList.remove("busy"); var i = b.form && b.form.querySelector("input"); b.textContent = "Pasar a Pro · $" + ((parseInt(i && i.value) || 1) * ${PRICE_MXN}).toLocaleString("es-MX") + " MXN al mes"; }); });
+addEventListener("pageshow", function (e) { if (e.persisted) document.querySelectorAll(".up-cta").forEach(function (b) { b.disabled = false; b.classList.remove("busy"); if (b.form && b.form.ffLabel) b.textContent = b.form.ffLabel(); }); });
 </script>`;
 
 export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit: boolean, extra: { members?: { email: string }[]; notice?: string } = {}): string {

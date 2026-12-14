@@ -8,6 +8,11 @@ import Stripe from "stripe";
 export const APP = "fancyfiles";
 export const FREE_DOCS = 3;
 export const PRICE_MXN = 99;
+export const PRICE_USD = 5;
+export type Currency = "mxn" | "usd";
+export const priceOf = (c: Currency) => (c === "usd" ? PRICE_USD : PRICE_MXN);
+/** Moneda por omisión según el país de la visita (Cloudflare): pesos en México, dólares en el resto. */
+export const currencyFor = (country?: string | null): Currency => (!country || country === "MX" ? "mxn" : "usd");
 
 export interface BillingEnv {
   STRIPE_SECRET_KEY?: string;
@@ -29,6 +34,8 @@ export interface Plan {
   /** Quién le paga Pro, si es parte de un equipo. */
   teamOf?: string | null;
   teamOfName?: string | null;
+  /** Sólo para mostrar: moneda que ve primero en «Pásate a Pro» (el switch la cambia). */
+  currency?: Currency;
 }
 
 export const MAX_SEATS = 50;
@@ -49,19 +56,19 @@ const stripe = (env: BillingEnv) => {
   return new Stripe(env.STRIPE_SECRET_KEY, { httpClient: Stripe.createFetchHttpClient(), apiVersion: "2023-10-16" as any });
 };
 
-export async function checkoutUrl(env: BillingEnv, origin: string, u: string, plan: Plan, seats = 1): Promise<string> {
+export async function checkoutUrl(env: BillingEnv, origin: string, u: string, plan: Plan, seats = 1, currency: Currency = "mxn"): Promise<string> {
   const meta = { app: APP, u };
-  const s = await stripe(env).checkout.sessions.create({
+  const create = (withCustomer: boolean) => stripe(env).checkout.sessions.create({
     mode: "subscription",
     line_items: [
       {
         // Un lugar por persona; en el Checkout todavía se puede cambiar cuántos.
         quantity: Math.min(MAX_SEATS, Math.max(1, Math.floor(seats) || 1)),
         adjustable_quantity: { enabled: true, minimum: 1, maximum: MAX_SEATS },
-        price_data: { currency: "mxn", unit_amount: PRICE_MXN * 100, recurring: { interval: "month" }, product_data: { name: "FancyFiles Pro" } },
+        price_data: { currency, unit_amount: priceOf(currency) * 100, recurring: { interval: "month" }, product_data: { name: "FancyFiles Pro" } },
       },
     ],
-    ...(plan.customerId ? { customer: plan.customerId } : plan.email ? { customer_email: plan.email } : {}),
+    ...(withCustomer && plan.customerId ? { customer: plan.customerId } : plan.email ? { customer_email: plan.email } : {}),
     client_reference_id: u,
     metadata: meta,
     subscription_data: { metadata: meta },
@@ -70,6 +77,8 @@ export async function checkoutUrl(env: BillingEnv, origin: string, u: string, pl
     success_url: `${origin}/docs?pro=1`,
     cancel_url: `${origin}/plan`,
   });
+  // Un cliente de Stripe que ya pagó en una moneda no acepta otra: en ese caso, Checkout con su correo.
+  const s = await create(true).catch((e) => (plan.customerId ? create(false) : Promise.reject(e)));
   if (!s.url) throw new Error("Stripe no regresó la liga de pago");
   return s.url;
 }

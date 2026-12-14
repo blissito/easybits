@@ -35,7 +35,7 @@ import { textHash, toMatches } from "./spell";
 import ROBOTS from "./robots.webp";
 import PEOPLE from "./people.webp";
 import SCENE from "./scene.webp";
-import { canCreate, checkoutUrl, isPro, MAX_SEATS, planUpdateFromEvent, portalUrl, seatsOf, setSeats, verifyEvent, type BillingEnv, type Plan } from "./billing";
+import { canCreate, checkoutUrl, currencyFor, isPro, type Currency, MAX_SEATS, planUpdateFromEvent, portalUrl, seatsOf, setSeats, verifyEvent, type BillingEnv, type Plan } from "./billing";
 import { accessFor, isAccess, type Access } from "../src/access";
 
 export { Docs };
@@ -219,6 +219,9 @@ async function accessOf(env: Env, id: string, t: Ticket, src: Request): Promise<
   return r.json();
 }
 
+/** País de la visita según Cloudflare (no existe en local). */
+const cfCountry = (req: Request) => ((req as unknown as { cf?: { country?: string } }).cf?.country ?? null);
+
 const TRASHED_PAGE = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>En la papelera</title>
 <body style="font:16px/1.5 Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#111827"><div style="max-width:420px;text-align:center;padding:24px">
 <h1 style="font-size:22px;margin:0 0 8px">Este documento está en la papelera</h1><p style="color:#6b7280;margin:0 0 18px">Quien lo creó puede restaurarlo desde «Mis documentos» durante 7 días; después se borra.</p>
@@ -328,7 +331,7 @@ const app = {
       if (!s) return Response.redirect(`${publicOrigin(url)}/auth/google`, 302);
       const own = await planOf(env, s.u);
       const members = isPro(own) ? await teamOf(env, s.u) : [];
-      return html(planHtml(s, await effectivePlan(env, s.u), url.searchParams.has("limite"), { members, notice: url.searchParams.get("m") || "" }));
+      return html(planHtml(s, { ...(await effectivePlan(env, s.u)), currency: currencyFor(cfCountry(req)) }, url.searchParams.has("limite"), { members, notice: url.searchParams.get("m") || "" }));
     }
     // Equipo: el dueño invita por correo a quien le paga Pro, lo quita, o cambia cuántos lugares paga.
     if ((p === "/team/invite" || p === "/team/remove" || p === "/billing/seats") && req.method === "POST") {
@@ -384,8 +387,10 @@ const app = {
           return Response.redirect(await portalUrl(env, publicOrigin(url), plan.customerId), 303);
         }
         if (isPro(plan)) return Response.redirect(`${publicOrigin(url)}/plan`, 303);
-        const seats = Math.floor(Number((await req.formData().catch(() => null))?.get("seats"))) || 1;
-        return Response.redirect(await checkoutUrl(env, publicOrigin(url), s.u, { ...plan, email: plan.email || s.email }, seats), 303);
+        const fd = await req.formData().catch(() => null);
+        const seats = Math.floor(Number(fd?.get("seats"))) || 1;
+        const currency: Currency = fd?.get("currency") === "usd" ? "usd" : "mxn";
+        return Response.redirect(await checkoutUrl(env, publicOrigin(url), s.u, { ...plan, email: plan.email || s.email }, seats, currency), 303);
       } catch (e) {
         console.error("stripe", (e as Error).message);
         return html(`<p style="font:16px system-ui;padding:40px">No se pudo abrir el pago ahora. Intenta en un momento. <a href="/plan">Volver</a></p>`, 502);
@@ -443,7 +448,7 @@ const app = {
             }),
         )
       ).filter((x) => x !== null);
-      return html(docsHtml(s, items.filter((d) => !d.trashedAt), await effectivePlan(env, s.u), shared, items.filter((d) => d.trashedAt).map((d) => ({ doc: d.doc, title: d.title, trashedAt: d.trashedAt! }))));
+      return html(docsHtml(s, items.filter((d) => !d.trashedAt), { ...(await effectivePlan(env, s.u)), currency: currencyFor(cfCountry(req)) }, shared, items.filter((d) => d.trashedAt).map((d) => ({ doc: d.doc, title: d.title, trashedAt: d.trashedAt! }))));
     }
     // Search Console: comprueba que fancyfiles.app es nuestro (lo pide Google para verificar la marca del login).
     if (p === "/google670f639721f8e71f.html") return new Response("google-site-verification: google670f639721f8e71f.html", { headers: { "content-type": "text/html; charset=utf-8" } });
