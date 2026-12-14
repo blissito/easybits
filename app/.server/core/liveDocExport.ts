@@ -1,11 +1,52 @@
 // Exportar un documento vivo a PDF, Word, Excel o CSV. Parte del markdown del documento (lo mismo que
 // ven todos en el editor). PDF con el navegador de la app (pagina bien la prosa), Word con
 // html-to-docx, Excel/CSV con las tablas del documento.
-import { marked, type Tokens } from "marked";
+import { Marked, marked, type Tokens } from "marked";
 import * as XLSX from "xlsx";
 import HTMLtoDOCX from "html-to-docx";
 import { withPage } from "./browserPool";
 import { PUBLIC_ASSET_HOST, PUBLIC_BUCKET } from "../storage";
+
+// Bloques de código con los mismos colores que el editor (Shiki, tema github-light). Shiki se carga la
+// primera vez que un documento trae código, con el motor de expresiones de JS (sin WASM) y sólo la gramática
+// de cada bloque. Mismos lenguajes que el selector del editor (FancyFiles cell/code-langs.ts).
+const CODE_LANGS = new Set(["typescript", "javascript", "tsx", "jsx", "json", "shellscript", "python", "html", "css", "sql", "yaml", "markdown", "go", "rust", "php", "diff"]);
+const CODE_THEME = "github-light";
+/** Color base del tema: esos tokens no necesitan <span> (lo pone el <pre>). */
+const CODE_FG = "#24292e";
+const CODE_MAX = 40_000;
+type ShikiHl = Awaited<ReturnType<typeof import("shiki").createHighlighter>>;
+let shikiHl: Promise<ShikiHl> | null = null;
+
+/** El código como HTML con colores en `style` (Chromium y Word los respetan), o null → texto plano. */
+export async function highlightCode(text: string, lang: string | undefined): Promise<string | null> {
+  const want = (lang || "").trim().split(/\s+/)[0]?.toLowerCase();
+  if (!want || !text || text.length > CODE_MAX) return null;
+  try {
+    const shiki = await import("shiki");
+    const info = shiki.bundledLanguagesInfo.find((l) => l.id === want || l.aliases?.includes(want));
+    if (!info || !CODE_LANGS.has(info.id)) return null;
+    const hl = await (shikiHl ||= (async () => {
+      const { createJavaScriptRegexEngine } = await import("shiki/engine/javascript");
+      return shiki.createHighlighter({ themes: [CODE_THEME], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) });
+    })().catch((e) => ((shikiHl = null), Promise.reject(e))));
+    if (!hl.getLoadedLanguages().includes(info.id)) await hl.loadLanguage(info.id as never);
+    return hl
+      .codeToTokensBase(text, { lang: info.id as never, theme: CODE_THEME })
+      .map((line) =>
+        line
+          .map((t) => {
+            const fs = t.fontStyle ?? 0;
+            const style = (t.color && t.color.toLowerCase() !== CODE_FG ? `color:${t.color};` : "") + (fs & 1 ? "font-style:italic;" : "") + (fs & 2 ? "font-weight:bold;" : "");
+            return style ? `<span style="${style}">${esc(t.content)}</span>` : esc(t.content);
+          })
+          .join(""),
+      )
+      .join("\n");
+  } catch {
+    return null; // Sin color antes que sin exportar.
+  }
+}
 
 /** Sólo las imágenes de nuestro CDN entran al archivo (las que subió el editor a Archivos). */
 const imageAllowed = (src: string) => {
@@ -105,9 +146,24 @@ function docLines(markdown: string): string[][] {
 const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 const toCsv = (rows: string[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
 
-export function docHtml(title: string, markdown: string) {
+export async function docHtml(title: string, markdown: string) {
+  // Bloques de código: se pintan antes (async) y el renderer sólo pega el resultado.
+  const md = new Marked({
+    async: true,
+    gfm: true,
+    walkTokens: async (t) => {
+      if (t.type === "code") (t as Tokens.Code & { hl?: string | null }).hl = await highlightCode(t.text, t.lang);
+    },
+    renderer: {
+      code(t) {
+        const hl = (t as Tokens.Code & { hl?: string | null }).hl;
+        const lang = (t.lang || "").trim().split(/\s+/)[0];
+        return `<pre><code${lang ? ` class="language-${esc(lang)}"` : ""}>${hl ?? esc(t.text)}\n</code></pre>\n`;
+      },
+    },
+  });
   // El ancho que el editor guarda como `![texto|400](…)` (estilo Obsidian) pasa a width del <img>.
-  const body = (marked.parse(markdown, { async: false, gfm: true }) as string).replace(
+  const body = (await md.parse(markdown)).replace(
     /<img([^>]*?) alt="([^"]*?)\|(\d{2,4})"/g,
     (_m, pre: string, alt: string, w: string) => `<img${pre} alt="${alt}" width="${w}"`,
   ).replace(/<p>((?:\s*<img\b[^>]*>\s*){2,4})<\/p>/g, (_m, imgs: string) => {
@@ -129,9 +185,22 @@ export function docHtml(title: string, markdown: string) {
   table.gallery { table-layout:fixed; margin:6pt 0 10pt; } table.gallery td { border:0; padding:0 4pt; }
   table.gallery td:first-child { padding-left:0; } table.gallery td:last-child { padding-right:0; }
   table.gallery img { width:100%; height:1.9in; object-fit:cover; margin:0; border-radius:4pt; }
-  code { font-family: Menlo, monospace; font-size:10pt; } pre { background:#f3f4f6; padding:8pt; border-radius:4pt; }
+  code { font-family: Menlo, monospace; font-size:10pt; }
+  pre { background:#f8f9fb; color:#24292e; border:1px solid #e7e9ed; padding:8pt 10pt; border-radius:6pt; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   tr, li, blockquote { break-inside:avoid; } h1, h2, h3 { break-after:avoid; }
 </style></head><body>${head}${body}</body></html>`;
+}
+
+/**
+ * Word (html-to-docx) junta los renglones de un <pre> y tira los espacios que quedan entre dos <span>: el
+ * código se vuelve un párrafo por renglón y los espacios, no separables. Los colores siguen en cada <span>.
+ */
+export function docxCode(html: string): string {
+  return html.replace(/<pre><code([^>]*)>([\s\S]*?)<\/code><\/pre>/g, (_m, attrs: string, inner: string) => {
+    const lines = inner.replace(/\n$/, "").split("\n");
+    const nbsp = (l: string) => l.replace(/(^|>)([^<]+)/g, (_x, a: string, t: string) => a + t.replace(/ /g, "\u00a0").replace(/\t/g, "\u00a0\u00a0"));
+    return lines.map((l) => `<p class="code" style="margin:0;font-family:Courier New,monospace;font-size:9.5pt"><code${attrs}>${nbsp(l) || "\u00a0"}</code></p>`).join("") + "<p>\u00a0</p>";
+  });
 }
 
 export interface ExportBrand { text: string; url?: string }
@@ -166,11 +235,12 @@ export async function exportLiveDoc(
     }
     return done(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
   }
-  let html = await inlineImages(docHtml(title, markdown));
+  let html = await inlineImages(await docHtml(title, markdown));
   // Marca de agua (plan gratis de la app que exporta): en Word, un renglón final; en PDF, el pie de cada página.
   if (brand && format === "docx")
     html = html.replace("</body>", `<p style="color:#9ca3af;font-size:9pt">${esc(brand.text)}${brand.url ? ` · <a href="${esc(brand.url)}">${esc(brand.url.replace(/^https:\/\//, ""))}</a>` : ""}</p></body>`);
   if (format === "docx") {
+    html = docxCode(html);
     const out = await HTMLtoDOCX(html, null, { title, font: "Arial", fontSize: 23, table: { row: { cantSplit: true } } });
     return done(Buffer.isBuffer(out) ? out : Buffer.from(await (out as Blob).arrayBuffer()));
   }

@@ -52,7 +52,21 @@ describe("imageTypeOf", () => {
 describe("docHtml image width", () => {
   it("turns the stored width into the img width", async () => {
     const { docHtml } = await import("~/.server/core/liveDocExport");
-    const html = docHtml("T", "![logo|395](https://cdn.example/x.png)");
+    const html = await docHtml("T", "![logo|395](https://cdn.example/x.png)");
     expect(html).toMatch(/<img[^>]*alt="logo" width="395"/);
+  });
+});
+
+describe("docHtml code blocks", () => {
+  it("colors a ts block with the editor theme (github-light) and leaves unknown languages plain", async () => {
+    const { docHtml, docxCode } = await import("~/.server/core/liveDocExport");
+    const html = await docHtml("T", '```ts\nconst perro = "mijo el perro";\n```\n\n```ruby\nputs "x"\n```');
+    expect(html).toContain('<span style="color:#D73A49;">const</span>');
+    expect(html).toContain('<span style="color:#032F62;">&quot;mijo el perro&quot;</span>');
+    expect(html).toContain('<code class="language-ruby">puts &quot;x&quot;');
+    // Word: un párrafo por renglón, espacios no separables y los colores intactos.
+    const docx = docxCode('<pre><code class="language-ts"><span style="color:#D73A49;">const</span> a\n  b\n</code></pre>');
+    expect(docx).toContain('<span style="color:#D73A49;">const</span>\u00a0a</code></p>');
+    expect(docx).toContain(">\u00a0\u00a0b</code></p>");
   });
 });
