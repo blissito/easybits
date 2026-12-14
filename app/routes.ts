@@ -498,6 +498,7 @@ export default [
     route("live-docs", "routes/api/v2/live-docs.ts"),
     route("live-docs/invite", "routes/api/v2/live-docs-invite.ts"),
     route("live-docs/team-invite", "routes/api/v2/live-docs-team-invite.ts"),
+    route("live-docs/alert", "routes/api/v2/live-docs-alert.ts"),
     route("live-docs/purge", "routes/api/v2/live-docs-purge.ts"),
     route("live-docs/export", "routes/api/v2/live-docs-export.ts"),
     route("live-docs/upload", "routes/api/v2/live-docs-upload.ts"),

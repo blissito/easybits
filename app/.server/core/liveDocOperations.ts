@@ -281,3 +281,25 @@ export async function teamInviteFromCell(rawBody: string, signature: string | nu
   await sendTransactional({ to, subject: `${from} te agregó a su equipo en ${app}`, html });
   return { ok: true };
 }
+
+/**
+ * La célula (firmada) avisa que algo está fallando (muchos 5xx seguidos o el webhook de pagos).
+ * El destinatario NO lo elige la célula: va a LIVE_DOCS_ALERT_TO o al primer ADMIN_EMAILS.
+ */
+export async function alertFromCell(rawBody: string, signature: string | null) {
+  const secret = process.env.LIVE_DOCS_SECRET || "";
+  if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
+  const b = JSON.parse(rawBody) as { app?: string; count?: number; windowMin?: number; samples?: { path: string; status: number; error?: string }[]; at: number };
+  if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Aviso vencido", 401);
+  const to = (process.env.LIVE_DOCS_ALERT_TO || (process.env.ADMIN_EMAILS || "").split(",")[0] || "").trim();
+  if (!to) throw bad("Sin destinatario de alertas", 503);
+  const app = String(b.app || "Documentos vivos").slice(0, 40);
+  const rows = (b.samples || []).slice(0, 10).map((s) => `<tr><td style="padding:4px 8px;font-family:monospace">${esc(String(s.status))}</td><td style="padding:4px 8px;font-family:monospace">${esc(String(s.path).slice(0, 120))}</td><td style="padding:4px 8px;color:#6b7280">${esc(String(s.error || "").slice(0, 160))}</td></tr>`).join("");
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
+<div style="max-width:620px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
+<h1 style="margin:0 0 10px;font-size:20px">${esc(app)}: ${Number(b.count) || 0} errores en ${Number(b.windowMin) || 5} min</h1>
+<p style="margin:0 0 16px;font-size:14px;color:#4b5563">Revisa con <code>ghosty cells logs ${esc(app.toLowerCase())} --errors</code>. No vuelve a avisar en una hora.</p>
+<table style="border-collapse:collapse;font-size:13px">${rows}</table></div></body></html>`;
+  await sendTransactional({ to, subject: `⚠️ ${app}: ${Number(b.count) || 0} errores en ${Number(b.windowMin) || 5} min`, html });
+  return { ok: true };
+}
