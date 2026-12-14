@@ -519,14 +519,21 @@ export function docsHtml(
   /* Modal «Pasar a Pro» (dialog nativo: foco atrapado, Esc cierra); en celular sube como hoja desde abajo. */
   .head { flex-wrap:wrap; } .head-r { flex-wrap:wrap; }
   dialog.pro { border:0; padding:0; border-radius:20px; width:min(460px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); background:#fff; box-shadow:0 24px 60px rgba(22,19,15,.22); overflow:auto; }
-  dialog.pro::backdrop { background:rgba(22,19,15,.35); backdrop-filter:blur(2px); }
+  /* Fondo de vidrio: blur que entra y sale suave (no de golpe). */
+  dialog.pro::backdrop { background:rgba(250,248,244,.42); backdrop-filter:blur(14px) saturate(1.15); -webkit-backdrop-filter:blur(14px) saturate(1.15); animation:glassIn .35s ease-out both; }
+  dialog.pro.closing::backdrop { animation:glassOut .22s ease-in both; }
+  @keyframes glassIn { from { background:rgba(250,248,244,0); backdrop-filter:blur(0) saturate(1); -webkit-backdrop-filter:blur(0) saturate(1); } }
+  @keyframes glassOut { to { background:rgba(250,248,244,0); backdrop-filter:blur(0) saturate(1); -webkit-backdrop-filter:blur(0) saturate(1); } }
+  dialog.pro.closing { animation:popOut .2s ease-in both; } @keyframes popOut { to { opacity:0; transform:translateY(10px) scale(.98); } }
   dialog.pro iframe { display:block; width:100%; height:560px; border:0; }
   dialog.pro .close { position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:50%; border:0; background:#f1efe9; color:var(--soft); font:20px/1 Geist, sans-serif; cursor:pointer; z-index:1; }
   dialog.pro .close:hover { background:#e7e3da; color:var(--ink); }
-  dialog.pro[open] { animation:pop .22s cubic-bezier(.16,1,.3,1); } @keyframes pop { from { opacity:0; transform:translateY(12px) scale(.98); } }
+  dialog.pro[open]:not(.closing) { animation:pop .32s cubic-bezier(.16,1,.3,1); } @keyframes pop { from { opacity:0; transform:translateY(14px) scale(.97); } }
+  @media (prefers-reduced-motion: reduce) { dialog.pro, dialog.pro::backdrop { animation:none !important; } }
   @media (max-width:640px) {
     dialog.pro { width:100vw; max-width:100vw; margin:auto 0 0; border-radius:20px 20px 0 0; max-height:92dvh; padding-bottom:env(safe-area-inset-bottom); }
-    dialog.pro[open] { animation:up .28s cubic-bezier(.16,1,.3,1); } @keyframes up { from { transform:translateY(100%); } }
+    dialog.pro[open]:not(.closing) { animation:up .36s cubic-bezier(.16,1,.3,1); } @keyframes up { from { transform:translateY(100%); } }
+    dialog.pro.closing { animation:down .24s ease-in both; } @keyframes down { to { transform:translateY(100%); } }
   }
   h2.sh { font-size:19px; letter-spacing:-.015em; margin:40px 0 14px; }
   .inside { position:absolute; left:14%; right:14%; top:22%; height:50%; border-radius:6px; background:#fff; border:1px solid #eadfcf;
@@ -558,7 +565,7 @@ export function docsHtml(
   if (lang !== "es") { document.documentElement.lang = "en"; [].forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = T.en[el.getAttribute("data-t")]; }); }
 })();
 </script>
-<dialog class="pro" id="proDlg" aria-label="Pasar a Pro"><button class="close" type="button" aria-label="Cerrar" onclick="this.closest('dialog').close()">×</button><iframe title="Pasar a Pro" data-src="/plan?embed=1"></iframe></dialog>
+<dialog class="pro" id="proDlg" aria-label="Pasar a Pro"><button class="close" type="button" aria-label="Cerrar">×</button><iframe title="Pasar a Pro" data-src="/plan?embed=1"></iframe></dialog>
 <script>
 // «Pasar a Pro» abre el modal en vez de cambiar de página (sin JS, la liga sigue llevando a /plan).
 (function () {
@@ -571,7 +578,16 @@ export function docsHtml(
       d.showModal();
     });
   });
-  d.addEventListener("click", function (e) { if (e.target === d) d.close(); }); // clic fuera = cerrar
+  // Cerrar con animación (✕, clic fuera o Esc): primero sale y luego se cierra.
+  function shut() {
+    if (d.classList.contains("closing")) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return d.close();
+    d.classList.add("closing");
+    setTimeout(function () { d.classList.remove("closing"); d.close(); }, 240);
+  }
+  d.querySelector(".close").addEventListener("click", shut);
+  d.addEventListener("click", function (e) { if (e.target === d) shut(); });
+  d.addEventListener("cancel", function (e) { e.preventDefault(); shut(); });
   addEventListener("message", function (e) { if (e.origin === location.origin && e.data && e.data.ffPlanHeight) f.style.height = e.data.ffPlanHeight + "px"; });
 })();
 </script>
@@ -685,6 +701,8 @@ export function planHtml(who: Visitor, plan: Plan & { viaTeam?: boolean }, limit
 </div>
 ${extra.embed ? `<style>body{background:transparent}.wrap{padding:0}nav,.back{display:none}.box{border:0;box-shadow:none;max-width:none}</style>
 <script>
+// La píldora «Hecha con EasyBits» ya la muestra la página de atrás: dentro del modal saldría repetida.
+window.__gsBadge = 1;
 // Dentro del modal de /docs: el pago y el portal abren en la pestaña (Stripe no se deja enmarcar) y la altura
 // se le avisa al modal.
 document.querySelectorAll("form").forEach(function (f) { f.target = "_top"; });
