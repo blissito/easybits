@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("~/.server/emails/sendTransactional", () => ({ sendTransactional: async () => ({ messageId: "m" }) }));
+
+const { fancyMail, avatarHtml, h, colorFor } = await import("~/.server/emails/fancyMail");
+const { inviteHtml, notifyHtml, teamInviteHtml } = await import("~/.server/core/liveDocOperations");
+
+const O = "https://fancyfiles.app";
+const invite = (over: Record<string, unknown> = {}) => ({
+  to: "ana@example.com",
+  name: "Ana",
+  url: `${O}/d/abc123?t=tok`,
+  title: "Contrato de servicios",
+  role: "edit" as const,
+  expiresAt: "2027-01-12T00:00:00.000Z",
+  from: "Héctor BlisS",
+  ...over,
+});
+
+describe("plantilla de marca de FancyFiles", () => {
+  it("misma cabecera y pie, preheader oculto y alt en cada imagen", () => {
+    const html = fancyMail({ preheader: "hola", title: "T", body: h`<p>x</p>`, cta: { label: "Abrir", url: `${O}/x` }, art: `${O}/og/doc.jpg`, who: { name: "Ana", verb: "te invitó a" } });
+    expect(html).toContain(`${O}/brand/mark-96.png`);
+    expect(html).toContain("documentos que se llenan entre dos, en vivo");
+    expect(html).toContain("un producto de EasyBits");
+    expect(html).toMatch(/display:none[^>]*>hola/);
+    for (const img of html.match(/<img\b[^>]*>/g) ?? []) expect(img).toMatch(/\salt="[^"]+"/);
+    expect(html).not.toMatch(/<svg/i);
+  });
+
+  it("escapa todo lo que viene de fuera", () => {
+    const html = inviteHtml(invite({ title: "<script>alert(1)</script>", from: 'Eve "><img src=x onerror=1>', name: "<b>" }));
+    expect(html).not.toContain("<script>alert");
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toContain("<b>,");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain("&quot;&gt;&lt;img");
+  });
+
+  it("etiqueta ámbar según el rol", () => {
+    expect(inviteHtml(invite({ role: "edit" }))).toContain(">Llenar juntos<");
+    expect(inviteHtml(invite({ role: "comment" }))).toContain(">Comentar<");
+    expect(inviteHtml(invite({ role: "view" }))).toContain(">Ver<");
+  });
+
+  it("avatar: foto si hay una URL de la app", () => {
+    const a = avatarHtml({ name: "Ana", avatar: `${O}/u/0123456789abcdef0123456789abcdef.jpg` }, O).__html;
+    expect(a).toContain(`<img src="${O}/u/0123456789abcdef0123456789abcdef.jpg"`);
+    expect(a).toContain('alt="Ana"');
+  });
+
+  it("avatar: sin foto, iniciales sobre su color (el de la app)", () => {
+    const a = avatarHtml({ name: "Ana López" }, O).__html;
+    expect(a).not.toContain("<img");
+    expect(a).toContain(">AL<");
+    expect(a).toContain(`background:${colorFor("Ana López")}`);
+    expect(avatarHtml({ name: "Ana", color: "#16a34a" }, O).__html).toContain("background:#16a34a");
+    expect(avatarHtml({ name: "Ana", color: "red;x:1" }, O).__html).toContain(`background:${colorFor("Ana")}`);
+  });
+
+  it("avatar: un agente lleva su logo o su robot en PNG de la app", () => {
+    const html = notifyHtml({ title: "Doc", app: "FancyFiles", url: `${O}/open/abc`, items: [{ kind: "reply", actor: "Claude", avatar: `${O}/brand/agent-claude.png`, excerpt: "listo" }, { kind: "reply", actor: "Bot", avatar: `${O}/brand/robot-3.png` }] });
+    expect(html).toContain(`src="${O}/brand/agent-claude.png"`);
+    expect(html).toContain(`src="${O}/brand/robot-3.png"`);
+  });
+
+  it("nunca mete un data: ni una imagen de otro host", () => {
+    const data = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    const all = [
+      inviteHtml(invite(), { who: { avatar: data }, art: data }),
+      inviteHtml(invite(), { who: { avatar: "https://evil.example/x.jpg" }, art: "http://fancyfiles.app/og/doc.jpg" }),
+      notifyHtml({ title: "D", app: "FancyFiles", url: `${O}/open/abc`, art: data, items: [{ kind: "reply", actor: "A", avatar: data }] }),
+      teamInviteHtml({ to: "a@b.co", from: "Ana", app: "FancyFiles", url: `${O}/auth/google`, who: { avatar: 'https://fancyfiles.app/u/x.jpg" onerror="1' } }),
+    ];
+    for (const html of all) {
+      expect(html).not.toContain("data:");
+      expect(html).not.toContain("evil.example");
+      expect(html).not.toContain("onerror");
+      expect(html).not.toContain("http://fancyfiles.app/og");
+    }
+  });
+
+  it("la invitación sin portada usa la general del documento", () => {
+    expect(inviteHtml(invite())).toContain(`${O}/og/doc.jpg`);
+    expect(inviteHtml(invite(), { art: `${O}/og/tpl-cotizacion.jpg` })).toContain(`${O}/og/tpl-cotizacion.jpg`);
+  });
+});

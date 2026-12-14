@@ -14,6 +14,7 @@ import {
   verifyBody,
 } from "../../../packages/live-docs/src/index";
 import { sendTransactional } from "../emails/sendTransactional";
+import { avatarHtml, fancyMail, h, para, strong } from "../emails/fancyMail";
 import { db } from "../db";
 import type { AuthContext } from "../apiAuth";
 import { requireScope } from "../apiAuth";
@@ -127,18 +128,36 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** Etiqueta ámbar del correo según el rol de la invitación. */
+const ROLE_KICKER: Record<LiveDocInvite["role"], string> = { edit: "Llenar juntos", comment: "Comentar", view: "Ver" };
+const ROLE_LEDE: Record<LiveDocInvite["role"], string> = {
+  edit: "es un documento en vivo, lo editan juntos en tiempo real.",
+  comment: "es un documento en vivo: puedes dejar comentarios en cualquier parte y verlos responder en tiempo real.",
+  view: "es un documento en vivo: lo ves cambiar en tiempo real.",
+};
+
+/** Lo que manda la célula para vestir el correo: foto o color de quien invita y la portada. */
+export type MailExtras = { who?: { avatar?: string; color?: string }; art?: string };
+
 /** El correo de invitación: la liga personal va SÓLO aquí (nunca regresa a quien invita). */
-async function sendInvite(i: LiveDocInvite): Promise<void> {
+export function inviteHtml(i: LiveDocInvite, x: MailExtras = {}): string {
   const until = new Date(i.expiresAt).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
-<div style="max-width:520px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
-<p style="margin:0 0 6px;color:#6b7280;font-size:14px">Hola ${esc(i.name)},</p>
-<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3">${esc(i.from)} te invitó a ${i.role === "view" ? "ver" : i.role === "comment" ? "comentar" : "llenar"} «${esc(i.title)}»</h1>
-<p style="margin:0 0 22px;font-size:15px;line-height:1.6">Es un documento en vivo: lo editan juntos en tiempo real. Esta liga es <b>sólo tuya</b>: todo lo que escribas quedará registrado a tu nombre, con fecha y hora.</p>
-<a href="${esc(i.url)}" style="display:inline-block;background:#1d6fe0;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px">Abrir el documento</a>
-<p style="margin:22px 0 0;color:#6b7280;font-size:12.5px;line-height:1.5">No la reenvíes: quien la abra escribirá como tú. Vence el ${esc(until)}. Si no esperabas este correo, ignóralo.</p>
-</div></body></html>`;
-  await sendTransactional({ to: i.to, subject: `${i.from} te invitó a «${i.title}»`, html });
+  const origin = new URL(i.url).origin;
+  const hello = i.name ? `Hola ${i.name}: ` : "";
+  return fancyMail({
+    preheader: `${i.from} te invitó a «${i.title}»`,
+    art: x.art || `${origin}/og/doc.jpg`,
+    who: { name: i.from, avatar: x.who?.avatar, color: x.who?.color, verb: "te invitó a" },
+    kicker: ROLE_KICKER[i.role] ?? ROLE_KICKER.edit,
+    title: i.title,
+    body: para(h`${hello}${ROLE_LEDE[i.role] ?? ROLE_LEDE.edit} Esta liga es ${strong("sólo tuya")}: todo lo que escribas queda a tu nombre, con fecha y hora.`, true),
+    cta: { label: "Abrir el documento", url: i.url },
+    foot: `No la reenvíes: quien la abra escribirá como tú. Vence el ${until}. Si no esperabas este correo, ignóralo.`,
+  });
+}
+
+async function sendInvite(i: LiveDocInvite, x: MailExtras = {}): Promise<void> {
+  await sendTransactional({ to: i.to, subject: `${i.from} te invitó a «${i.title}»`, html: inviteHtml(i, x) });
 }
 
 /** Invitaciones a la hora: tope por documento para que una liga compartida no sirva para mandar spam. */
@@ -348,7 +367,7 @@ export async function privatizeFromCell(rawBody: string, signature: string | nul
 export async function inviteFromCell(rawBody: string, signature: string | null) {
   const secret = process.env.LIVE_DOCS_SECRET || "";
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
-  const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; role?: string; at: number };
+  const b = JSON.parse(rawBody) as { doc: string; email: string; name?: string; from?: string; role?: string; at: number } & MailExtras;
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Invitación vencida", 401);
   const role = b.role === "view" || b.role === "comment" ? b.role : "edit";
   const d = await cellDoc(String(b.doc));
@@ -363,7 +382,7 @@ export async function inviteFromCell(rawBody: string, signature: string | null) 
     find: async () => record(d),
     save: async () => record(d),
     remove: async () => {},
-    invite: sendInvite,
+    invite: (i) => sendInvite(i, { who: b.who, art: b.art }),
   });
   return service.inviteToDoc(record(d), { to: b.email, name: b.name, role, from: String(b.from || "Alguien").slice(0, 80), fromCell: true });
 }
@@ -378,7 +397,7 @@ const teamInviteLog = new Map<string, number[]>();
 export async function teamInviteFromCell(rawBody: string, signature: string | null) {
   const secret = process.env.LIVE_DOCS_SECRET || "";
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
-  const b = JSON.parse(rawBody) as { to: string; from?: string; app?: string; url: string; at: number };
+  const b = JSON.parse(rawBody) as { to: string; from?: string; app?: string; url: string; at: number } & MailExtras;
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Invitación vencida", 401);
   const to = String(b.to || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw bad("Correo inválido");
@@ -389,15 +408,23 @@ export async function teamInviteFromCell(rawBody: string, signature: string | nu
   const recent = (teamInviteLog.get(from) ?? []).filter((t) => now - t < 3_600_000);
   if (recent.length >= 30) throw bad("Demasiadas invitaciones en una hora. Intenta más tarde.", 429);
   teamInviteLog.set(from, [...recent, now]);
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
-<div style="max-width:520px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
-<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3">${esc(from)} te agregó a su equipo en ${esc(app)}</h1>
-<p style="margin:0 0 22px;font-size:15px;line-height:1.6">Ya tienes ${esc(app)} Pro: documentos sin límite y exportas sin marca de agua. Lo paga ${esc(from)}. Sólo entra con Google con este correo (<b>${esc(to)}</b>).</p>
-<a href="${esc(String(b.url))}" style="display:inline-block;background:#16130f;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:999px">Entrar a ${esc(app)}</a>
-<p style="margin:22px 0 0;color:#6b7280;font-size:12.5px;line-height:1.5">Si no esperabas este correo, ignóralo.</p>
-</div></body></html>`;
+  const html = teamInviteHtml({ to, from, app, url: String(b.url), who: b.who, art: b.art });
   await sendTransactional({ to, subject: `${from} te agregó a su equipo en ${app}`, html });
   return { ok: true };
+}
+
+/** El correo de «te agregaron a un equipo» (separado para probarlo). */
+export function teamInviteHtml(b: { to: string; from: string; app: string; url: string } & MailExtras): string {
+  return fancyMail({
+    preheader: `${b.from} te pagó un lugar en ${b.app} Pro`,
+    art: b.art,
+    who: { name: b.from, avatar: b.who?.avatar, color: b.who?.color, verb: "te agregó a su equipo en" },
+    kicker: `${b.app} Pro`,
+    title: `Ya tienes ${b.app} Pro`,
+    body: para(h`Documentos sin límite y exportas sin marca de agua. Lo paga ${strong(b.from)}. Sólo entra con Google con este correo: ${strong(b.to)}.`, true),
+    cta: { label: `Entrar a ${b.app}`, url: b.url },
+    foot: "Si no esperabas este correo, ignóralo.",
+  });
 }
 
 /**
@@ -427,7 +454,7 @@ const notifyLog = new Map<string, number[]>();
 export const NOTIFY_PER_HOUR = 30;
 export const NOTIFY_MAX_ITEMS = 20;
 
-type NotifyItem = { kind?: string; actor?: string; quote?: string; excerpt?: string; url?: string };
+type NotifyItem = { kind?: string; actor?: string; avatar?: string; color?: string; quote?: string; excerpt?: string; url?: string };
 const NOTIFY_VERB: Record<string, string> = {
   mention: "te mencionó",
   reply: "respondió",
@@ -436,25 +463,31 @@ const NOTIFY_VERB: Record<string, string> = {
 };
 
 /** El HTML del resumen (separado para probarlo): todo el texto viene escapado. */
-export function notifyHtml(b: { title: string; app: string; url: string; offUrl?: string; items: NotifyItem[] }): string {
-  const rows = b.items
-    .map((it) => {
-      const verb = NOTIFY_VERB[String(it.kind)] || "comentó";
-      const quote = it.quote ? `<div style="margin:6px 0 0;padding:2px 0 2px 10px;border-left:3px solid #fbbf24;color:#6b7280;font-size:13px">${esc(String(it.quote).slice(0, 160))}</div>` : "";
-      const excerpt = it.excerpt ? `<div style="margin:6px 0 0;font-size:14.5px;line-height:1.5">${esc(String(it.excerpt).slice(0, 300))}</div>` : "";
-      const link = /^https:\/\//.test(String(it.url || "")) ? `<a href="${esc(String(it.url))}" style="display:inline-block;margin-top:8px;color:#1d6fe0;font-size:13px;font-weight:600;text-decoration:none">Abrir el hilo →</a>` : "";
-      return `<div style="padding:14px 0;border-top:1px solid #eef0f2"><div style="font-size:14px"><b>${esc(String(it.actor || "Alguien").slice(0, 80))}</b> ${verb}</div>${quote}${excerpt}${link}</div>`;
-    })
-    .join("");
-  const off = b.offUrl && /^https:\/\//.test(b.offUrl) ? `<p style="margin:18px 0 0;color:#9ca3af;font-size:12px;line-height:1.5">¿Muchos avisos? <a href="${esc(b.offUrl)}" style="color:#6b7280">Deja de recibir correos de este documento</a>.</p>` : "";
-  return `<!doctype html><html><body style="margin:0;background:#f3f6f9;font-family:Inter,Arial,sans-serif;color:#1f2328">
-<div style="max-width:560px;margin:32px auto;background:#fff;border:1px solid #e6e8eb;border-radius:14px;padding:28px">
-<p style="margin:0 0 4px;color:#6b7280;font-size:13px">${esc(b.app)}</p>
-<h1 style="margin:0 0 10px;font-size:20px;line-height:1.3">Comentarios nuevos en «${esc(b.title)}»</h1>
-${rows}
-<a href="${esc(b.url)}" style="display:inline-block;margin-top:18px;background:#16130f;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:999px">Abrir el documento</a>
-${off}
-</div></body></html>`;
+export function notifyHtml(b: { title: string; app: string; url: string; offUrl?: string; art?: string; items: NotifyItem[] }): string {
+  const origin = new URL(b.url).origin;
+  const rows = b.items.map((it) => {
+    const actor = String(it.actor || "Alguien").slice(0, 80);
+    const verb = NOTIFY_VERB[String(it.kind)] || "comentó";
+    const quote = it.quote ? h`<div style="margin:6px 0 0;padding:2px 0 2px 10px;border-left:3px solid #f5a623;color:#857d72;font-size:13px;line-height:1.5">${String(it.quote).slice(0, 160)}</div>` : null;
+    const excerpt = it.excerpt ? h`<div style="margin:6px 0 0;font-size:14.5px;line-height:1.55;color:#16130f">${String(it.excerpt).slice(0, 300)}</div>` : null;
+    const link = /^https:\/\//.test(String(it.url || "")) ? h`<a href="${String(it.url)}" style="display:inline-block;margin-top:8px;color:#b8740a;font-size:13px;font-weight:600;text-decoration:none">Abrir el hilo →</a>` : null;
+    return h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;border-top:1px solid #eae6df"><tr>
+      <td width="40" valign="top" style="padding:14px 12px 0 0;width:40px">${avatarHtml({ name: actor, avatar: it.avatar, color: it.color }, origin)}</td>
+      <td valign="top" style="padding:14px 0 0;font-size:14px;color:#4a443c;line-height:1.45"><b style="color:#16130f">${actor}</b> ${verb}${quote}${excerpt}${link}</td>
+    </tr></table>`;
+  });
+  const first = b.items[0];
+  const n = b.items.length;
+  const off = b.offUrl && /^https:\/\//.test(b.offUrl) ? h`¿Muchos avisos? <a href="${b.offUrl}" style="color:#857d72">Deja de recibir correos de este documento</a>.` : undefined;
+  return fancyMail({
+    preheader: n === 1 ? `${String(first.actor || "Alguien").slice(0, 60)} ${NOTIFY_VERB[String(first.kind)] || "comentó"}: ${String(first.excerpt || "").slice(0, 90)}` : `${n} avisos nuevos en «${b.title}»`,
+    art: b.art,
+    kicker: "Comentarios",
+    title: b.title,
+    body: h`<p style="margin:8px 0 0;font-size:15px;line-height:1.6;color:#4a443c">${n === 1 ? "Un aviso nuevo" : `${n} avisos nuevos`} en este documento.</p>${rows}`,
+    cta: { label: "Abrir el documento", url: b.url },
+    foot: off,
+  });
 }
 
 /**
@@ -464,7 +497,7 @@ ${off}
 export async function notifyFromCell(rawBody: string, signature: string | null) {
   const secret = process.env.LIVE_DOCS_SECRET || "";
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
-  const b = JSON.parse(rawBody) as { to?: string; title?: string; app?: string; url?: string; offUrl?: string; items?: NotifyItem[]; at?: number };
+  const b = JSON.parse(rawBody) as { to?: string; title?: string; app?: string; url?: string; offUrl?: string; art?: string; items?: NotifyItem[]; at?: number };
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Aviso vencido", 401);
   const to = String(b.to || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw bad("Correo inválido");
@@ -477,7 +510,7 @@ export async function notifyFromCell(rawBody: string, signature: string | null) 
   notifyLog.set(to, [...recent, now]);
   const title = String(b.title || "Sin título").slice(0, 200);
   const app = String(b.app || "Documentos vivos").slice(0, 40);
-  const html = notifyHtml({ title, app, url: String(b.url), offUrl: b.offUrl, items });
+  const html = notifyHtml({ title, app, url: String(b.url), offUrl: b.offUrl, art: b.art, items });
   const first = items[0];
   const subject = items.length === 1
     ? `${String(first.actor || "Alguien").slice(0, 60)} ${NOTIFY_VERB[String(first.kind)] || "comentó"} en «${title.slice(0, 80)}»`
