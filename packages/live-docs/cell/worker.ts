@@ -482,7 +482,8 @@ const app = {
             }),
         )
       ).filter((x) => x !== null);
-      return html(docsHtml(s, items.filter((d) => !d.trashedAt), { ...(await effectivePlan(env, s.u)), currency: currencyFor(cfCountry(req)) }, shared, items.filter((d) => d.trashedAt).map((d) => ({ doc: d.doc, title: d.title, trashedAt: d.trashedAt! }))));
+      // Calienta el editor (lo más pesado de abrir un documento) mientras eliges la carpeta.
+      return html(docsHtml(s, items.filter((d) => !d.trashedAt), { ...(await effectivePlan(env, s.u)), currency: currencyFor(cfCountry(req)) }, shared, items.filter((d) => d.trashedAt).map((d) => ({ doc: d.doc, title: d.title, trashedAt: d.trashedAt! }))).replace("</head>", `<link rel="modulepreload" href="/assets/client.js?v=${CLIENT_VERSION}">\n</head>`));
     }
     // Search Console: comprueba que fancyfiles.app es nuestro (lo pide Google para verificar la marca del login).
     if (p === "/google670f639721f8e71f.html") return new Response("google-site-verification: google670f639721f8e71f.html", { headers: { "content-type": "text/html; charset=utf-8" } });
