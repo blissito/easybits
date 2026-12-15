@@ -148,7 +148,36 @@ function docLines(markdown: string): string[][] {
   return rows;
 }
 
-const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+/**
+ * Inyección de fórmulas (OWASP «CSV Injection», CWE-1236): un texto que empieza con = + - @ tab o CR lo ejecutaría
+ * Excel como fórmula. Se le antepone «'». Los números de verdad (p. ej. -5 o -$100.00) no se tocan.
+ */
+export function safeText(v: string): string {
+  return /^[=+\-@\t\r]/.test(v) && parseAmount(v) == null ? `'${v}` : v;
+}
+
+/**
+ * Un monto o número escrito como texto («$1,200.00», «-3.5», «$14,117.20 MXN», «7») → número; lo demás → null.
+ * No toca lo que lleva ceros a la izquierda (RFC, códigos, teléfonos) ni porcentajes.
+ */
+export function parseAmount(v: string): { n: number; money: boolean } | null {
+  const m = v.trim().match(/^(-)?(\$)?\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?MXN)?$/);
+  if (!m || (!m[2] && /^0\d/.test(m[3]))) return null;
+  const n = Number(m[3].replace(/,/g, "") + (m[4] ?? ""));
+  return Number.isFinite(n) ? { n: m[1] ? -n : n, money: !!m[2] || /MXN$/.test(v.trim()) } : null;
+}
+
+/** Celda de Excel: los montos y números van como número (con formato de moneda), el texto protegido. */
+export function xlsxCell(v: string): XLSX.CellObject {
+  const a = parseAmount(v);
+  if (a) return a.money ? { t: "n", v: a.n, z: '"$"#,##0.00' } : { t: "n", v: a.n };
+  return { t: "s", v: safeText(v) };
+}
+
+const csvCell = (raw: string) => {
+  const v = safeText(raw);
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+};
 const toCsv = (rows: string[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
 
 export async function docHtml(title: string, markdown: string) {
@@ -234,7 +263,7 @@ export async function exportLiveDoc(
       let name = t.name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31).trim() || "Hoja";
       for (let i = 2; used.has(name); i++) name = `${name.slice(0, 27)} (${i})`;
       used.add(name);
-      const ws = XLSX.utils.aoa_to_sheet(brand ? [...t.rows, [], [brandLabel]] : t.rows);
+      const ws = XLSX.utils.aoa_to_sheet((brand ? [...t.rows, [], [brandLabel]] : t.rows).map((r) => r.map(xlsxCell)));
       ws["!cols"] = (t.rows[0] ?? []).map((_, c) => ({ wch: Math.min(60, Math.max(10, ...t.rows.map((r) => (r[c] ?? "").length + 2))) }));
       XLSX.utils.book_append_sheet(wb, ws, name);
     }
@@ -297,6 +326,22 @@ export async function highlightHtmlCode(html: string): Promise<string> {
   return html.replace(re, (m) => out.get(m) ?? m);
 }
 
+/**
+ * El HTML llega ya pintado: la página no corre JavaScript ni service workers (estos podrían saltarse el `route` que
+ * bloquea la red).
+ */
+const PRINT_PAGE = { emulate: { javaScriptEnabled: false, serviceWorkers: "block" } };
+
+/** Pie de cada hoja: «3 / 6» y, en el plan gratis de la app, su marca. Sin estilos de la página: van en línea. */
+function printFooter(brand?: ExportBrand) {
+  const label = brand ? `${esc(brand.text)}${brand.url ? ` · ${esc(brand.url.replace(/^https:\/\//, ""))}` : ""} · ` : "";
+  return {
+    displayHeaderFooter: true,
+    headerTemplate: "<span></span>",
+    footerTemplate: `<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#9ca3af;text-align:center;">${label}<span class="pageNumber"></span> / <span class="totalPages"></span></div>`,
+  };
+}
+
 export async function exportHtmlPdf(
   doc: { title: string; html: string },
   opts: { brand?: ExportBrand; images?: Record<string, string> } = {},
@@ -308,7 +353,8 @@ export async function exportHtmlPdf(
       return u.protocol === "https:" && PRINT_HOSTS.has(u.hostname) ? route.continue() : route.abort();
     });
     await setContentAndWaitForAssets(page, html);
-    return page.pdf({ printBackground: true, preferCSSPageSize: true, ...brandFooter(opts.brand) });
-  });
+    // tagged + outline: PDF accesible (lectores de pantalla) y con índice de títulos; en Playwright vienen apagados.
+    return page.pdf({ printBackground: true, preferCSSPageSize: true, tagged: true, outline: true, ...printFooter(opts.brand) });
+  }, PRINT_PAGE);
   return { bytes: Buffer.from(pdf), contentType: TYPES.pdf, ext: "pdf", filename: fileName(doc.title, "pdf") };
 }
