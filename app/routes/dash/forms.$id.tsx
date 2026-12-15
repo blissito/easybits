@@ -1,3 +1,4 @@
+import { toCsv } from "@ghostystudio/export/csv";
 import { getUserOrRedirect } from "~/.server/getters";
 import { db } from "~/.server/db";
 import type { Route } from "./+types/forms.$id";
@@ -85,9 +86,8 @@ export default function FormResponses({ loaderData }: Route.ComponentProps) {
     if (!submissions.length) return;
     const rows = submissions.map((s) => ({ Fecha: fmtDate(s.createdAt), ...flatten(form.fields, s.data) }));
     const cols = Array.from(rows.reduce((set, r) => { Object.keys(r).forEach((k) => set.add(k)); return set; }, new Set<string>()));
-    const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = [cols.map(esc).join(","), ...rows.map((r) => cols.map((c) => esc((r as Record<string, string>)[c] || "")).join(","))].join("\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+    const csv = toCsv([cols, ...rows.map((r) => cols.map((c) => (r as Record<string, string>)[c] || ""))]);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `${form.slug || form.id}-respuestas.csv`;

@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { docTables, exportLiveDoc, fileName } from "~/.server/core/liveDocExport";
+import { exportLiveDoc, fileName } from "~/.server/core/liveDocExport";
 
 const md = `## Datos del cliente\n\n| Campo | Valor |\n|---|---|\n| **Nombre** | Juan Pérez |\n| Domicilio | Av. Reforma 222, CDMX |\n\n## Precios\n\n| Plan | MXN |\n|---|---|\n| Byte | 99 |\n`;
 
 describe("exportar documento vivo", () => {
-  it("saca cada tabla con su título y sin markdown en las celdas", () => {
-    const t = docTables(md);
-    expect(t.map((x) => x.name)).toEqual(["Datos del cliente", "Precios"]);
-    expect(t[0].rows[1]).toEqual(["Nombre", "Juan Pérez"]);
-  });
   it("CSV con BOM, comillas donde hace falta y tablas separadas", async () => {
     const f = await exportLiveDoc({ title: "Contrato", markdown: md }, "csv");
     const text = f.bytes.toString("utf8");
@@ -23,7 +18,7 @@ describe("exportar documento vivo", () => {
   });
   it("sin tablas, CSV de una columna con el texto", async () => {
     const f = await exportLiveDoc({ title: "N", markdown: "# Hola\n\n- [x] listo\n- pendiente" }, "csv");
-    expect(f.bytes.toString("utf8")).toBe("﻿Hola\r\n☑ listo\r\n• pendiente");
+    expect(f.bytes.toString("utf8")).toBe("﻿Hola\r\n☑ listo\r\n• pendiente\r\n");
   });
   it("nombre de archivo sin acentos ni símbolos", () => {
     expect(fileName("Contrato de señor Pérez / 2027", "pdf")).toBe("Contrato-de-senor-Perez-2027.pdf");
@@ -65,27 +60,5 @@ describe("imageTypeOf", () => {
     expect(imageTypeOf(Buffer.from("GIF89a...", "latin1"))).toBe("image/gif");
     expect(imageTypeOf(Buffer.from("RIFF\0\0\0\0WEBPVP8 ", "latin1"))).toBe("image/webp");
     expect(imageTypeOf(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull();
-  });
-});
-
-describe("docHtml image width", () => {
-  it("turns the stored width into the img width", async () => {
-    const { docHtml } = await import("~/.server/core/liveDocExport");
-    const html = await docHtml("T", "![logo|395](https://cdn.example/x.png)");
-    expect(html).toMatch(/<img[^>]*alt="logo" width="395"/);
-  });
-});
-
-describe("docHtml code blocks", () => {
-  it("colors a ts block with the editor theme (github-light) and leaves unknown languages plain", async () => {
-    const { docHtml, docxCode } = await import("~/.server/core/liveDocExport");
-    const html = await docHtml("T", '```ts\nconst perro = "mijo el perro";\n```\n\n```ruby\nputs "x"\n```');
-    expect(html).toContain('<span style="color:#D73A49;">const</span>');
-    expect(html).toContain('<span style="color:#032F62;">&quot;mijo el perro&quot;</span>');
-    expect(html).toContain('<code class="language-ruby">puts &quot;x&quot;');
-    // Word: un párrafo por renglón, espacios no separables y los colores intactos.
-    const docx = docxCode('<pre><code class="language-ts"><span style="color:#D73A49;">const</span> a\n  b\n</code></pre>');
-    expect(docx).toContain('<span style="color:#D73A49;">const</span>\u00a0a</code></p>');
-    expect(docx).toContain(">\u00a0\u00a0b</code></p>");
   });
 });

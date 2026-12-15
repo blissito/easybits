@@ -116,7 +116,7 @@ export function liveDocs(ctx: AuthContext): LiveDocsService & { download(ref: st
     download: scoped("READ", async (ref: string, format: string) => {
       if (!isExportFormat(format)) throw bad("format: pdf | docx | xlsx | csv");
       const doc = await service.get(ref);
-      return exportLiveDoc({ title: doc.title, markdown: doc.markdown ?? "" }, format, { images: await imagesOf(doc) });
+      return exportLiveDoc({ title: doc.title, markdown: doc.markdown ?? "", blocks: doc.blocks }, format, { images: await imagesOf(doc) });
     }),
     inviteToDoc: scoped("WRITE", service.inviteToDoc),
     schedule: scoped("WRITE", service.schedule),
@@ -256,7 +256,7 @@ export async function exportFromCell(rawBody: string, signature: string | null) 
   if (b.format === "pdf" && typeof b.html === "string" && b.html && Buffer.byteLength(b.html) <= PRINT_HTML_MAX)
     return exportHtmlPdf({ title: snap.title || d.title, html: b.html }, { brand, images: await privateImages(d, b.html) });
   const markdown = snap.markdown ?? "";
-  return exportLiveDoc({ title: snap.title || d.title, markdown }, b.format as ExportFormat, { brand, images: await privateImages(d, markdown) });
+  return exportLiveDoc({ title: snap.title || d.title, markdown, blocks: snap.blocks }, b.format as ExportFormat, { brand, images: await privateImages(d, markdown) });
 }
 
 /**

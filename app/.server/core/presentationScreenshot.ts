@@ -133,7 +133,7 @@ ${slidesHtml}
 </html>`;
 
   const optimizedHtml = await replaceCdnWithCompiledCSS(html);
-  const pdfOpts = { width: "960px", height: "540px", printBackground: true, landscape: false };
+  const pdfOpts = { width: "960px", height: "540px", printBackground: true, landscape: false, tagged: true, outline: true };
 
   try {
     const boxed = await renderViaBox("pdf", { html: optimizedHtml, pdf: pdfOpts }, userId);

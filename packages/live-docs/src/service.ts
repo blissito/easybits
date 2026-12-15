@@ -2,6 +2,7 @@
 // de la app (de quién es cada documento, límites del plan, el nombre de quien escribe) entra por el
 // ADAPTADOR; el núcleo no importa ni base de datos ni sesión.
 import type { LiveDocsClient, EditInput, ScheduleInput, ShareLink } from "./client";
+import type { Block } from "./blocks";
 import { accessFor, isAccess, type Access } from "./access";
 
 /** Lo que la app necesita para mandar una invitación personal (la liga va SÓLO al correo). */
@@ -45,7 +46,7 @@ export interface LiveDocsAdapter {
   /** Manda la liga personal por correo (sin esto no hay invitaciones). */
   invite?(input: LiveDocInvite): Promise<void>;
   /** Exporta a PDF, Word, Excel o CSV y regresa dónde descargarlo (sin esto no hay exportar). */
-  exportDoc?(doc: { title: string; markdown: string }, format: "pdf" | "docx" | "xlsx" | "csv"): Promise<unknown>;
+  exportDoc?(doc: { title: string; markdown: string; blocks?: Block[] }, format: "pdf" | "docx" | "xlsx" | "csv"): Promise<unknown>;
   /** Cómo se le dice al que llama que algo no existe (cada app tiene su error HTTP). */
   notFound?(message: string): Error;
 }
@@ -153,7 +154,7 @@ export function createLiveDocsService(a: LiveDocsAdapter) {
       if (format !== "pdf" && format !== "docx" && format !== "xlsx" && format !== "csv") throw new Error("format: pdf | docx | xlsx | csv");
       if (!a.exportDoc) throw new Error("Exportar no está disponible aquí");
       const snap = await a.client.get(d.docId);
-      return { ...pub(d), format, ...((await a.exportDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "" }, format)) as object) };
+      return { ...pub(d), format, ...((await a.exportDoc({ title: snap.title || d.title, markdown: snap.markdown ?? "", blocks: snap.blocks }, format)) as object) };
     },
 
     /** Revisiones (quién cambió qué y cuándo); con `evidence`, la bitácora completa con su cadena de hashes. */

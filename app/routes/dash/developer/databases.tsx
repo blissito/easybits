@@ -390,23 +390,25 @@ export default function DatabasesPage() {
   );
 }
 
-function downloadCsv(cols: string[], rows: unknown[][], filename: string) {
-  const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = [cols.map(escape).join(","), ...rows.map(r => r.map(escape).join(","))].join("\n");
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
+function saveFile(data: BlobPart, type: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement("a");
   a.href = url; a.download = filename; a.click();
   URL.revokeObjectURL(url);
 }
 
-async function downloadXlsx(cols: string[], rows: unknown[][], filename: string) {
-  const XLSX = await import("xlsx");
-  const data = [cols, ...rows];
-  const ws = XLSX.utils.aoa_to_sheet(data);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Data");
-  XLSX.writeFile(wb, filename);
+/** Un valor de la base para CSV o Excel: los objetos y blobs, como JSON. */
+const plain = (v: unknown) => (v !== null && typeof v === "object" ? JSON.stringify(v) : v) as string | number | boolean | null | undefined;
+
+async function downloadCsv(cols: string[], rows: unknown[][], filename: string) {
+  const { toCsv } = await import("@ghostystudio/export/csv");
+  saveFile(toCsv([cols, ...rows.map((r) => r.map(plain))]), "text/csv;charset=utf-8", filename);
+}
+
+async function downloadXlsx(sheets: { name: string; cols: string[]; rows: unknown[][] }[], filename: string) {
+  const { buildXlsxBook } = await import("@ghostystudio/export/xlsx");
+  const book = buildXlsxBook(sheets.map((s) => ({ sheet: s.name, columns: s.cols, rows: s.rows.map((r) => r.map(plain)) })));
+  saveFile(book as BlobPart, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename);
 }
 
 type SchemaTable = { name: string; columns: { name: string; type: string; pk: boolean }[] };
@@ -476,15 +478,7 @@ function DatabaseRow({
   useEffect(() => {
     const xData = xlsxFetcher.data as Record<string, unknown> | null | undefined;
     if (xData?.xlsxDbId === dbItem.id && xData?.xlsxSheets) {
-      (async () => {
-        const XLSX = await import("xlsx");
-        const wb = XLSX.utils.book_new();
-        for (const sheet of xData.xlsxSheets as { name: string; cols: string[]; rows: unknown[][] }[]) {
-          const ws = XLSX.utils.aoa_to_sheet([sheet.cols, ...sheet.rows]);
-          XLSX.utils.book_append_sheet(wb, ws, sheet.name.slice(0, 31));
-        }
-        XLSX.writeFile(wb, `${dbItem.name}.xlsx`);
-      })();
+      void downloadXlsx(xData.xlsxSheets as { name: string; cols: string[]; rows: unknown[][] }[], `${dbItem.name}.xlsx`);
     }
   }, [xlsxFetcher.data]);
   // Fetch history when panel opens
@@ -776,7 +770,7 @@ function DatabaseRow({
                       <button
                         type="button"
                         className="text-xs font-bold text-brand-500 hover:text-brand-700 transition-colors"
-                        onClick={() => downloadXlsx(queryResult.cols, queryResult.rows, `${dbItem.name}-export.xlsx`)}
+                        onClick={() => downloadXlsx([{ name: "Data", cols: queryResult.cols, rows: queryResult.rows }], `${dbItem.name}-export.xlsx`)}
                       >
                         Export XLSX
                       </button>

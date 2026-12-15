@@ -485,7 +485,7 @@ export function buildDocumentPrintHtml(
 
   // Flow mode — prose that paginates naturally. No fixed-height `.page-section`
   // (which clips to one page); instead `@page { margin }` provides the page box and
-  // content breaks between paragraphs (orphans/widows), matching Word / html-to-docx.
+  // content breaks between paragraphs (orphans/widows), matching Word.
   if (options?.flow) {
     const cssSection = sections.find((s) => s.id === "__grapes_css__");
     let grapesCss = "";

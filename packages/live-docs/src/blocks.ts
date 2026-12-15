@@ -35,6 +35,8 @@ export interface Block {
   status: "ok" | "pending";
   /** Sólo para `todo`. */
   checked?: boolean;
+  /** Sólo para `pricing`: los datos de la cotización (centavos, conceptos, IVA, aceptación), para exportarla. */
+  quote?: unknown;
   author?: string;
   updatedAt?: number;
 }

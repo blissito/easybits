@@ -7,13 +7,13 @@
  * Es el "commit" del streaming en vivo del artefacto (OLA 2): el agente redacta el doc
  * como markdown (streameado token a token al panel draft de GTeams) y NO llama a un
  * skill de docx; al terminar, la plataforma compila ESE markdown a un .docx fiel con
- * una sola generación. md → HTML (marked) → DOCX (html-to-docx).
+ * una sola generación. md → DOCX nativo (`@ghostystudio/export`).
  */
 import type { Route } from "./+types/documents.md-to-docx";
-import { marked } from "marked";
-import HTMLtoDOCX from "html-to-docx";
+import { toDocx } from "@ghostystudio/export/docx";
 import { nanoid } from "nanoid";
 import { authenticateRequest, requireAuth } from "~/.server/apiAuth";
+import { codeTokens, designImageAllowed, wordImages } from "~/.server/core/liveDocExport";
 import { getPlatformPublicClient, buildPublicAssetUrl } from "~/.server/storage";
 
 const DOCX_CT =
@@ -42,17 +42,9 @@ export async function action({ request }: Route.ActionArgs) {
 
   let buffer: Buffer;
   try {
-    const html = await marked.parse(markdown);
-    // html-to-docx: (htmlString, headerHTMLString, options, footerHTMLString)
-    const out = await HTMLtoDOCX(
-      `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${html}</body></html>`,
-      null,
-      { table: { row: { cantSplit: true } }, footer: false, pageNumber: false }
+    buffer = Buffer.from(
+      await toDocx({ title, blocks: [{ type: "md", md: markdown }] }, { showTitle: false, image: wordImages({}, designImageAllowed), highlight: codeTokens }),
     );
-    // Devuelve Buffer (Node) o ArrayBuffer/Blob según entorno — normaliza a Buffer.
-    if (Buffer.isBuffer(out)) buffer = out;
-    else if (out instanceof ArrayBuffer) buffer = Buffer.from(out);
-    else buffer = Buffer.from(await (out as Blob).arrayBuffer());
   } catch (e) {
     return bad(`md→docx falló: ${e instanceof Error ? e.message : e}`, 500);
   }

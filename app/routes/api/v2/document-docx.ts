@@ -1,5 +1,8 @@
 import type { Route } from "./+types/document-docx";
 import { authenticateRequest, requireAuth } from "~/.server/apiAuth";
+import { toDocx } from "@ghostystudio/export/docx";
+import { fromHtml } from "@ghostystudio/export/html";
+import { designImageAllowed, wordImages } from "~/.server/core/liveDocExport";
 import { db } from "~/.server/db";
 import { verifyShareToken } from "~/.server/shareLinks";
 import type { Section3 } from "~/lib/landing3/types";
@@ -38,23 +41,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     .filter((s) => s.id !== "__grapes_css__")
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const inner = sections.map((s) => s.html).join("\n");
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
-
-  // html-to-docx es CommonJS → import dinámico. Márgenes de 1" (1440 twips).
-  const { default: HTMLtoDOCX } = await import("html-to-docx");
-  const out = await HTMLtoDOCX(html, undefined, {
-    orientation: "portrait",
-    margins: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
-  });
-  const bytes =
-    out instanceof ArrayBuffer
-      ? new Uint8Array(out)
-      : out instanceof Blob
-        ? new Uint8Array(await out.arrayBuffer())
-        : new Uint8Array(out as Buffer);
+  const title = landing.name || "Documento";
+  const bytes = await toDocx({ title, blocks: fromHtml(inner) }, { showTitle: false, image: wordImages({}, designImageAllowed) });
 
   const filename = (landing.name || "documento").replace(/[^a-zA-Z0-9_\-. ]/g, "_") + ".docx";
-  return new Response(bytes, {
+  return new Response(bytes as BodyInit, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       "Content-Disposition": `attachment; filename="${filename}"`,

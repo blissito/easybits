@@ -248,6 +248,8 @@ export async function takeDocumentPdf(
     : format?.width && format?.height
     ? { width: `${format.width}px`, height: `${format.height}px`, printBackground: true }
     : { format: "Letter", printBackground: true, ...(isLandscape && { landscape: true }) };
+  // PDF accesible (etiquetado) y con marcadores por encabezado.
+  Object.assign(pdfOpts, { tagged: true, outline: true });
 
   try {
     // Flow docs render on EasyBits' own in-process Fly browser (which paginates prose
