@@ -78,3 +78,14 @@ describe("piezas", () => {
     expect(await wordImage(Buffer.from("no es imagen"))).toBeNull();
   });
 });
+
+describe("fotos grandes en Word", () => {
+  it("bajan a 1600 px en JPEG", async () => {
+    const { default: sharp } = await import("sharp");
+    const { randomBytes } = await import("node:crypto");
+    const big = await sharp(randomBytes(2000 * 1000 * 3), { raw: { width: 2000, height: 1000, channels: 3 } }).png().toBuffer();
+    const out = await wordImage(big);
+    expect(out).toMatchObject({ type: "jpg", width: 1600, height: 800 });
+    expect(out!.data.length).toBeLessThan(big.length);
+  });
+});

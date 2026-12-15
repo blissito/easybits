@@ -106,7 +106,10 @@ export async function inlineImages(html: string, allowed: (src: string) => boole
     if (cache.has(src)) continue;
     const via = resolved[src];
     const img = (via || allowed(src)) && n++ < MAX_IMAGES ? await fetchImage(via || src) : null;
-    cache.set(src, img ? `data:${img.type};base64,${img.bytes.toString("base64")}` : null);
+    // Las fotos grandes, reducidas: lo demás (SVG, GIF, WebP) va tal cual.
+    const small = img && img.bytes.length > 400_000 && /^image\/(png|jpeg)$/.test(img.type) ? await wordImage(img.bytes) : null;
+    const type = small ? (small.type === "jpg" ? "image/jpeg" : "image/png") : img?.type;
+    cache.set(src, img ? `data:${type};base64,${Buffer.from(small?.data ?? img.bytes).toString("base64")}` : null);
   }
   return html.replace(/<img\b[^>]*>/g, (tag) => {
     const src = (tag.match(/\ssrc="([^"]*)"/) || [])[1]?.replace(/&amp;/g, "&") || "";
@@ -117,11 +120,19 @@ export async function inlineImages(html: string, allowed: (src: string) => boole
   });
 }
 
-/** Word no muestra WebP, AVIF ni SVG: pasan a PNG. */
+/** Una imagen lista para Word: WebP, AVIF y SVG pasan a PNG (Word no los muestra) y las fotos grandes se reducen. */
 export async function wordImage(bytes: Uint8Array): Promise<ResolvedImage | null> {
   const known = imageInfo(bytes);
-  if (known) return known;
+  if (known && bytes.length <= 400_000) return known;
   const { default: sharp } = await import("sharp");
+  if (known) {
+    // Una foto grande a 1600 px (≈ 250 ppp a lo ancho de la hoja). Con transparencia sigue en PNG; un GIF no se toca.
+    if (known.type === "gif") return known;
+    const img = sharp(bytes).rotate().resize({ width: 1600, withoutEnlargement: true });
+    const opaque = known.type === "jpg" || (await sharp(bytes).stats().then((s) => s.isOpaque, () => false));
+    const small = await (opaque ? img.jpeg({ quality: 82, mozjpeg: true }) : img.png()).toBuffer().catch(() => null);
+    return (small && small.length < bytes.length && imageInfo(new Uint8Array(small))) || known;
+  }
   const png = await sharp(bytes).resize({ width: 1600, withoutEnlargement: true }).png().toBuffer().catch(() => null);
   return png && imageInfo(new Uint8Array(png));
 }

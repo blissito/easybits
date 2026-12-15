@@ -42,7 +42,7 @@
     "@codemirror/view": "^6.44.2",
     "@easybits.cloud/html-tailwind-generator": "^0.6.2",
     "@ghostystudio/computer": "^0.7.14",
-    "@ghostystudio/export": "^0.1.1",
+    "@ghostystudio/export": "^0.1.2",
     "@ghostystudio/pointer": "^0.8.0",
     "@grapesjs/react": "^2.0.0",
     "@headlessui/react": "^2.2.10",
