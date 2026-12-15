@@ -4,7 +4,7 @@
 import { Marked, marked, type Tokens } from "marked";
 import * as XLSX from "xlsx";
 import HTMLtoDOCX from "html-to-docx";
-import { withPage } from "./browserPool";
+import { setContentAndWaitForAssets, withPage } from "./browserPool";
 import { PUBLIC_ASSET_HOST, PUBLIC_BUCKET } from "../storage";
 
 // Bloques de código con los mismos colores que el editor (Shiki, tema github-light). Shiki se carga la
@@ -255,14 +255,60 @@ export async function exportLiveDoc(
       format: "Letter",
       printBackground: true,
       margin: { top: "0.8in", bottom: "0.8in", left: "0.9in", right: "0.9in" },
-      ...(brand
-        ? {
-            displayHeaderFooter: true,
-            headerTemplate: "<span></span>",
-            footerTemplate: `<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#9ca3af;text-align:center;">${esc(brandLabel)}</div>`,
-          }
-        : {}),
+      ...brandFooter(brand),
     });
   });
   return done(Buffer.from(pdf));
+}
+
+/** Marca de agua del plan gratis en el pie de cada página del PDF (la decide la app, no EasyBits). */
+function brandFooter(brand?: ExportBrand) {
+  if (!brand) return {};
+  const label = `${brand.text}${brand.url ? ` · ${brand.url.replace(/^https:\/\//, "")}` : ""}`;
+  return {
+    displayHeaderFooter: true,
+    headerTemplate: "<span></span>",
+    footerTemplate: `<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#9ca3af;text-align:center;">${esc(label)}</div>`,
+  };
+}
+
+// ── PDF desde el HTML que arma la célula ─────────────────────────────────────
+// La célula manda el documento ya pintado como en el editor (cell/print.ts de FancyFiles: estilos, cotización
+// como componente, `@page`); aquí sólo se imprime. Las imágenes se incrustan (`inlineImages`) y la página no puede
+// pedir nada a la red salvo las fuentes de Google.
+
+/** Tope del HTML que acepta (el mismo de la célula). */
+export const PRINT_HTML_MAX = 8 * 1024 * 1024;
+const PRINT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
+
+const unesc = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+
+/** Colores de Shiki en los bloques de código (el HTML de la célula los trae como texto), igual que `docHtml`. */
+export async function highlightHtmlCode(html: string): Promise<string> {
+  const re = /<pre><code class="language-([\w#+.-]{1,24})">([^<]*)<\/code><\/pre>/g;
+  const found = [...html.matchAll(re)];
+  if (!found.length) return html;
+  const out = new Map<string, string>();
+  for (const m of found) {
+    if (out.has(m[0])) continue;
+    const hl = await highlightCode(unesc(m[2]), m[1]);
+    out.set(m[0], hl == null ? m[0] : `<pre><code class="language-${m[1]}">${hl}</code></pre>`);
+  }
+  return html.replace(re, (m) => out.get(m) ?? m);
+}
+
+export async function exportHtmlPdf(
+  doc: { title: string; html: string },
+  opts: { brand?: ExportBrand; images?: Record<string, string> } = {},
+): Promise<ExportedFile> {
+  const html = await inlineImages(await highlightHtmlCode(doc.html), undefined, opts.images);
+  const pdf = await withPage(async (page) => {
+    await page.route("**/*", (route) => {
+      const u = new URL(route.request().url());
+      return u.protocol === "https:" && PRINT_HOSTS.has(u.hostname) ? route.continue() : route.abort();
+    });
+    await setContentAndWaitForAssets(page, html);
+    return page.pdf({ printBackground: true, preferCSSPageSize: true, ...brandFooter(opts.brand) });
+  });
+  return { bytes: Buffer.from(pdf), contentType: TYPES.pdf, ext: "pdf", filename: fileName(doc.title, "pdf") };
 }

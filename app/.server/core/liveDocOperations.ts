@@ -19,7 +19,7 @@ import { db } from "../db";
 import type { AuthContext } from "../apiAuth";
 import { requireScope } from "../apiAuth";
 import { getUserPlan, type PlanKey } from "~/lib/plans";
-import { exportLiveDoc, isExportFormat, type ExportFormat } from "./liveDocExport";
+import { exportHtmlPdf, exportLiveDoc, isExportFormat, PRINT_HTML_MAX, type ExportFormat } from "./liveDocExport";
 import { storeRender } from "./fleetRender";
 import { ownerContext } from "./hostingMonitorOperations";
 import { createHash } from "node:crypto";
@@ -245,13 +245,16 @@ const inviteLog = new Map<string, number[]>();
 export async function exportFromCell(rawBody: string, signature: string | null) {
   const secret = process.env.LIVE_DOCS_SECRET || "";
   if (!(await verifyBody(secret, rawBody, signature))) throw bad("Firma inválida", 401);
-  const b = JSON.parse(rawBody) as { doc: string; format: string; at: number; brand?: { text?: string; url?: string } };
+  const b = JSON.parse(rawBody) as { doc: string; format: string; at: number; brand?: { text?: string; url?: string }; html?: unknown };
   if (!b.at || Math.abs(Date.now() - b.at) > 5 * 60_000) throw bad("Petición vencida", 401);
   if (!isExportFormat(b.format)) throw bad("format: pdf | docx | xlsx | csv");
   const d = await cellDoc(String(b.doc));
   const snap = await liveDocsClient().get(d.cellDocId);
   // `brand`: la app pide marca de agua (p. ej. FancyFiles en su plan gratis); la decide la app, no EasyBits.
   const brand = b.brand?.text ? { text: String(b.brand.text).slice(0, 60), url: /^https:\/\//.test(String(b.brand.url)) ? String(b.brand.url).slice(0, 120) : undefined } : undefined;
+  // PDF con el HTML que pintó la célula (firmado con el resto del cuerpo): EasyBits sólo lo imprime.
+  if (b.format === "pdf" && typeof b.html === "string" && b.html && Buffer.byteLength(b.html) <= PRINT_HTML_MAX)
+    return exportHtmlPdf({ title: snap.title || d.title, html: b.html }, { brand, images: await privateImages(d, b.html) });
   const markdown = snap.markdown ?? "";
   return exportLiveDoc({ title: snap.title || d.title, markdown }, b.format as ExportFormat, { brand, images: await privateImages(d, markdown) });
 }
