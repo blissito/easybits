@@ -41,7 +41,7 @@
   "devDependencies": {
     "@types/node": "^25.9.13",
     "tsup": "^8.0.0",
-    "typescript": "^5.7.0"
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=22"
