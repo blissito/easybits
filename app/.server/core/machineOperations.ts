@@ -940,15 +940,18 @@ export async function makePermanent(
 // Una máquina en modo duerme suspendida por el host está SANA (la próxima visita
 // la despierta): cuenta como "running". "suspended" en la fila queda reservado a
 // la suspensión por falta de pago (suspendOwnerSandboxes).
-function sandboxToStatus(sb: SandboxRecord, sleep = false): string {
+// Manda también `suspendOnIdle` del host: hay máquinas con `sleep:false` en la fila
+// que el host sí duerme, y se marcaban "lost" estando sanas (21-dic-2026).
+export function sandboxToStatus(sb: SandboxRecord, sleep = false): string {
   if (sb.status === "running") return "running";
-  if (sleep && sb.status === "suspended") return "running";
+  if ((sleep || sb.suspendOnIdle) && sb.status === "suspended") return "running";
   if (sb.status === "starting") return "provisioning";
   if (sb.status === "error") return "error";
   return "lost";
 }
 
-const RECONCILE = new Set(["provisioning", "running", "error"]);
+// "lost" también se revisa: si el host la vuelve a reportar, la fila se corrige sola.
+const RECONCILE = new Set(["provisioning", "running", "error", "lost"]);
 
 async function selfHeal(ctx: AuthContext, row: SandboxRow): Promise<{ row: SandboxRow; host?: SandboxRecord }> {
   if (!RECONCILE.has(row.status)) return { row };

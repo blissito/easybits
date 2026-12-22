@@ -36,6 +36,7 @@ import {
   readLogs,
   runtimeControl,
   shQuote,
+  resumeSandbox,
   waitUntilRunning,
   writeFile,
 } from "./sandboxOperations";
@@ -1445,6 +1446,15 @@ export function launchSpec(
   return spec;
 }
 
+/** Despierta una caja suspendida; si no lo está (o falla), deja que la espera decida. */
+export async function wakeIfAsleep(ctx: AuthContext, sandboxId: string): Promise<void> {
+  const box = await getSandbox(ctx, sandboxId).catch(() => null);
+  if (box?.status !== "suspended") return;
+  await resumeSandbox(ctx, sandboxId).catch((e) =>
+    console.error(`[launch] no se pudo despertar ${sandboxId}:`, e instanceof Error ? e.message : e)
+  );
+}
+
 export async function launchApp(
   ctx: AuthContext,
   params: {
@@ -1513,7 +1523,7 @@ export async function launchApp(
   // «Publicar» (que sólo manda sandboxId) le quitaba el `--if-present` al build y
   // reimponía el puerto 3000 a una app configurada en otro.
   const target = params.sandboxId
-    ? await db.sandbox.findUnique({ where: { sandboxId: params.sandboxId }, select: { runspec: true, workBox: true, managedBy: true } })
+    ? await db.sandbox.findUnique({ where: { sandboxId: params.sandboxId }, select: { runspec: true, workBox: true, managedBy: true, status: true } })
     : null;
   assertNotExternal(target, "launch");
   // Caja de trabajo de una web app sin publicar (la paga EasyBits): publicarla es el botón
@@ -1574,6 +1584,9 @@ export async function launchApp(
     // webhook path hits this every time: the customer pays and the launch dies
     // on a race. Wait for it before touching the box.
     params.onStep?.("boot", { sandboxId });
+    // Una caja dormida por inactividad no despierta sola y waitUntilRunning se rinde al
+    // verla. Con la fila en "suspended" está parada por falta de pago: ésa no se despierta.
+    if (!needsNewBox && target?.status !== "suspended") await wakeIfAsleep(ctx, sandboxId);
     await waitUntilRunning(ctx, sandboxId, { timeoutMs: 90_000 }).catch(() => {
       const e: any = new Error(
         `Machine ${sandboxId} did not reach "running" in time; nothing was deployed onto it.`
